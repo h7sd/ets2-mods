@@ -365,9 +365,9 @@ impl Assistant {
         }
         // The right delay is the one that leaves the calmest movement for the person.
         let v = (-dt / 8.0).exp();
-        if let Some(alt) = self.remainders.replace(remainders).filter(|_| n == DELAY_MAX && calm) {
+        if let Some(old) = self.remainders.replace(remainders).filter(|_| n == DELAY_MAX && calm) {
             for i in 0..DELAY_MAX {
-                self.restlessness[i] = self.restlessness[i] * v + (remainders[i] - alt[i]).powi(2);
+                self.restlessness[i] = self.restlessness[i] * v + (remainders[i] - old[i]).powi(2);
             }
             self.moved = self.moved * v + (self.sent[n - 1] - self.sent[n - 2]).powi(2);
         }
@@ -388,8 +388,8 @@ impl Assistant {
     /// In bends the truck slides slightly to the outside. Without this measurement that would look like
     /// driving at an angle, and the control would permanently stay too far outside.
     fn measure_slip(&mut self, m: &Measurement, rear: &Point, dt: f64) {
-        if let Some(alt) = self.last_rear_axle {
-            let (dx, dz) = (rear.x - alt.x, rear.z - alt.z);
+        if let Some(old) = self.last_rear_axle {
+            let (dx, dz) = (rear.x - old.x, rear.z - old.z);
             if m.speed > 3.0 && dx.hypot(dz) > 0.02 && dt > 0.0 {
                 let raw = norm(angle(dx, dz) - (m.heading - m.yaw_rate * dt * 0.5)).clamp(-0.08, 0.08);
                 self.slip += (raw - self.slip) * (1.0 - (-dt / 0.4).exp());

@@ -386,8 +386,8 @@ unsafe extern "system" fn event(kind: u32, info: *const c_void, _: *mut c_void) 
         EVENT_FRAME_START => {
             if let Some(f) = (info as *const FrameStart).as_ref() {
                 let now = f.simulation_time_without_pause;
-                if let Some(alt) = p.secs.replace(now) {
-                    p.dt += now.saturating_sub(alt) as f64 * 1e-6;
+                if let Some(old) = p.secs.replace(now) {
+                    p.dt += now.saturating_sub(old) as f64 * 1e-6;
                     // After a long hang, do not pretend that driving went on normally
                     if p.dt > 0.5 {
                         p.dt = 0.0;

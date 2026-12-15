@@ -141,10 +141,10 @@ impl WheelButtons {
                     }
                 }
                 round_no = round_no.wrapping_add(1);
-                devices.retain_mut(|(g, alt)| {
+                devices.retain_mut(|(g, old)| {
                     let Some(new) = read_in(*g) else { return false };
-                    let fresh = new & !*alt;
-                    *alt = new;
+                    let fresh = new & !*old;
+                    *old = new;
                     if fresh != 0 && in_foreground() {
                         l.store(fresh.trailing_zeros() + 1, Relaxed);
                         if button > 0 && fresh >> (button - 1) & 1 == 1 {

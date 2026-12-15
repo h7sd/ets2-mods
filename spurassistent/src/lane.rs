@@ -269,9 +269,9 @@ impl Route {
             }
             if let Some(nr) = self.plan.pop_front() {
                 let a = net.bend(nr).point_at(0.0).0;
-                let alt = (1.0 - self.since_jump / RUN_OUT).clamp(0.0, 1.0);
-                let alt = alt * alt * (3.0 - 2.0 * alt);
-                self.rest_jump = (e.x - a.x + self.rest_jump.0 * alt, e.z - a.z + self.rest_jump.1 * alt);
+                let old = (1.0 - self.since_jump / RUN_OUT).clamp(0.0, 1.0);
+                let old = old * old * (3.0 - 2.0 * old);
+                self.rest_jump = (e.x - a.x + self.rest_jump.0 * old, e.z - a.z + self.rest_jump.1 * old);
                 self.since_jump = 0.0;
                 self.last = nr;
                 self.last_t = 0.0;

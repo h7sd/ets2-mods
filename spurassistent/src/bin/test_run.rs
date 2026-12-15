@@ -22,7 +22,7 @@ extern "system" {
     fn LoadLibraryW(name: *const u16) -> *mut c_void;
     fn GetProcAddress(module: *mut c_void, name: *const c_char) -> *mut c_void;
     fn FreeLibrary(module: *mut c_void) -> i32;
-    fn VirtualProtect(pos: *mut c_void, length: usize, protection: u32, alt: *mut u32) -> i32;
+    fn VirtualProtect(pos: *mut c_void, length: usize, protection: u32, old: *mut u32) -> i32;
 }
 
 // ---------- Fake keyboard ----------
@@ -60,10 +60,10 @@ unsafe fn redirect(module: *mut c_void, function: &CStr, goal: *const c_void) {
             }
             if name >> 63 == 0 && CStr::from_ptr(base.add(name as usize + 2).cast()) == function {
                 let slot = base.add(slots + i * 8).cast::<*const c_void>();
-                let mut alt = 0;
-                assert!(VirtualProtect(slot.cast(), 8, 4, &mut alt) != 0);
+                let mut old = 0;
+                assert!(VirtualProtect(slot.cast(), 8, 4, &mut old) != 0);
                 slot.write(goal);
-                VirtualProtect(slot.cast(), 8, alt, &mut alt);
+                VirtualProtect(slot.cast(), 8, old, &mut old);
                 return;
             }
         }
