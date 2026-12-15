@@ -1,27 +1,27 @@
-//! Die Datei `navi-blick.ini`: Einstellungen oben, darunter ein gespeicherter Blick pro LKW.
+//! The file `navi-blick.ini`: settings at the top, below them one saved view per truck.
 
 use crate::pilot::{Settings, View};
 
 pub const FILE_NAME: &str = "navi-blick.ini";
 
 pub const DEFAULT_TEXT: &str = "\
-; Navi-Blick: Kamerafahrt aufs Navi-Display
-; Änderungen gelten sofort nach dem Speichern, auch während das Spiel läuft.
+; Navi-Blick: moves the camera to the sat nav display
+; Changes apply as soon as you save the file, even while the game is running.
 
-; Taste für die Fahrt zum Display und zurück.
-; Möglich sind Buchstaben und Ziffern (auch Ö, Ä, Ü), F1 bis F24, Num0 bis Num9,
-; Leertaste, Tab, Einfg, Entf, Pos1, Ende, BildAuf, BildAb, Maus3, Maus4, Maus5.
-; Davor darf Strg+, Alt+ oder Umschalt+ stehen.
-taste = P
+; Key for the move to the display and back.
+; Possible are letters and digits (also Ö, Ä, Ü), F1 to F24, Num0 to Num9,
+; Space, Tab, Insert, Delete, Home, End, PageUp, PageDown, Mouse3, Mouse4, Mouse5.
+; You can put Ctrl+, Alt+ or Shift+ in front.
+key = P
 
-; Speichert den jetzigen Blick als Display-Blick für den LKW, in dem du sitzt.
-speichern = Alt+P
+; Saves the current view as the display view for the truck you are sitting in.
+save = Alt+P
 
-; Dauer der Fahrt in Sekunden (0.3 bis 3).
-dauer = 0.9
+; Duration of the move in seconds (0.3 to 3).
+duration = 0.9
 
-; Am Display heranzoomen: ja oder nein.
-zoom = ja
+; Zoom in at the display: yes or no.
+zoom = yes
 ";
 
 #[derive(Clone, Debug, PartialEq)]
@@ -30,7 +30,7 @@ pub struct Config {
     pub save_key: String,
     pub settings: Settings,
     pub views: Vec<(String, View)>,
-    /// Zeilen, mit denen das Plugin nichts anfangen konnte.
+    /// Lines the plugin could not make sense of.
     pub problems: Vec<String>,
 }
 
@@ -53,20 +53,20 @@ impl Config {
                 continue;
             }
             let Some((key, value)) = line.split_once('=').map(|(k, v)| (k.trim().to_lowercase(), v.trim())) else {
-                c.problems.push(format!("Zeile nicht verstanden: {line}"));
+                c.problems.push(format!("line not understood: {line}"));
                 continue;
             };
             let known = match (&mut section, key.as_str()) {
-                (Some(s), "seite") => number(value, -250.0, 250.0).map(|n| s.1 = Some(n)),
-                (Some(s), "hoehe" | "höhe") => number(value, -90.0, 90.0).map(|n| s.2 = Some(n)),
-                (None, "taste") if !value.is_empty() => Some(c.toggle_key = value.into()),
-                (None, "speichern") if !value.is_empty() => Some(c.save_key = value.into()),
-                (None, "dauer") => number(value, 0.3, 3.0).map(|n| c.settings.duration = n),
+                (Some(s), "side" | "seite") => number(value, -250.0, 250.0).map(|n| s.1 = Some(n)),
+                (Some(s), "height" | "hoehe" | "höhe") => number(value, -90.0, 90.0).map(|n| s.2 = Some(n)),
+                (None, "key" | "taste") if !value.is_empty() => Some(c.toggle_key = value.into()),
+                (None, "save" | "speichern") if !value.is_empty() => Some(c.save_key = value.into()),
+                (None, "duration" | "dauer") => number(value, 0.3, 3.0).map(|n| c.settings.duration = n),
                 (None, "zoom") => yes_or_no(value).map(|z| c.settings.zoom = z),
                 _ => None,
             };
             if known.is_none() {
-                c.problems.push(format!("Zeile nicht verstanden: {line}"));
+                c.problems.push(format!("line not understood: {line}"));
             }
         }
         c.finish(section);
@@ -76,7 +76,7 @@ impl Config {
     fn finish(&mut self, section: Option<(String, Option<f64>, Option<f64>)>) {
         match section {
             Some((name, Some(yaw), Some(pitch))) => self.views.push((name, View { yaw, pitch })),
-            Some((name, ..)) => self.problems.push(format!("Blick für {name} ist unvollständig")),
+            Some((name, ..)) => self.problems.push(format!("the view for {name} is incomplete")),
             None => {}
         }
     }
@@ -86,7 +86,7 @@ impl Config {
     }
 }
 
-/// Trägt den Blick für einen LKW ein. Alles andere in der Datei bleibt, wie es ist.
+/// Enters the view for a truck. Everything else in the file stays as it is.
 pub fn with_view(text: &str, truck: &str, view: View) -> String {
     let mut lines = vec![];
     let mut skipping = false;
@@ -94,7 +94,7 @@ pub fn with_view(text: &str, truck: &str, view: View) -> String {
         if let Some(name) = section_name(line.trim()) {
             skipping = name == truck;
         }
-        // Kommentare und Leerzeilen im alten Abschnitt gehören dem Nutzer.
+        // Comments and empty lines in the old section belong to the user.
         let own = line.trim();
         if !skipping || own.starts_with([';', '#']) {
             lines.push(line);
@@ -107,18 +107,18 @@ pub fn with_view(text: &str, truck: &str, view: View) -> String {
     if !out.is_empty() {
         out.push_str("\r\n\r\n");
     }
-    out + &format!("[{truck}]\r\nseite = {:.2}\r\nhoehe = {:.2}\r\n", view.yaw, view.pitch)
+    out + &format!("[{truck}]\r\nside = {:.2}\r\nheight = {:.2}\r\n", view.yaw, view.pitch)
 }
 
-/// Name des LKW so, dass er in eine Zeile in eckigen Klammern passt.
+/// Name of the truck in a form that fits into a line in square brackets.
 pub fn truck_key(id: &str) -> String {
     let id = id.strip_prefix("vehicle.").unwrap_or(id);
     let key: String = id.chars().filter(|c| !c.is_control() && !"[];#=".contains(*c)).take(80).collect();
     let key = key.trim();
-    if key.is_empty() { "lkw".into() } else { key.into() }
+    if key.is_empty() { "truck".into() } else { key.into() }
 }
 
-/// Liest UTF-8 mit und ohne Kennung. Ältere Editoren speichern Ö in einem einzelnen Byte.
+/// Reads UTF-8 with and without a byte order mark. Older editors store Ö in a single byte.
 pub fn decode(bytes: &[u8]) -> String {
     let wide = |order: fn([u8; 2]) -> u16| {
         let units: Vec<u16> = bytes[2..].chunks_exact(2).map(|b| order([b[0], b[1]])).collect();
@@ -168,7 +168,7 @@ mod tests {
 
     #[test]
     fn saves_one_view_per_truck() {
-        let text = DEFAULT_TEXT.replace("taste = P", "taste = Ö ").replace("0.9", "1,2");
+        let text = DEFAULT_TEXT.replace("key = P", "key = Ö ").replace("0.9", "1,2");
         let a = with_view(&text, "scania.s_2016", View { yaw: -33.257, pitch: -18.0 });
         let b = with_view(&a, "volvo.fh_2024", View { yaw: -28.0, pitch: -15.5 });
         let c = with_view(&b, "scania.s_2016", View { yaw: -40.0, pitch: -20.0 });
@@ -179,34 +179,47 @@ mod tests {
         assert_eq!(parsed.view("volvo.fh_2024"), Some(View { yaw: -28.0, pitch: -15.5 }));
         assert_eq!(parsed.view("man.tgx"), None);
         assert_eq!((parsed.toggle_key.as_str(), parsed.settings.duration), ("Ö", 1.2));
-        assert!(c.contains("; Dauer der Fahrt"), "Kommentare müssen bleiben");
+        assert!(c.contains("; Duration of the move"), "comments have to stay");
     }
 
     #[test]
     fn own_comments_in_a_section_survive() {
-        let text = "taste = K\n[a]\n; mein Lieblingsblick\nseite = 1\nhoehe = 2\n\n[b]\nseite = 3\nhoehe = 4\n";
+        let text = "key = K\n[a]\n; my favourite view\nside = 1\nheight = 2\n\n[b]\nside = 3\nheight = 4\n";
         let new = with_view(text, "a", View { yaw: 5.0, pitch: 6.0 });
-        assert!(new.contains("mein Lieblingsblick"));
+        assert!(new.contains("my favourite view"));
         let c = Config::parse(&new);
         assert_eq!(c.view("a"), Some(View { yaw: 5.0, pitch: 6.0 }));
         assert_eq!(c.view("b"), Some(View { yaw: 3.0, pitch: 4.0 }));
         assert!(c.problems.is_empty(), "{:?}", c.problems);
     }
 
+    /// Files written by versions up to 0.1.1 have German names in them.
+    #[test]
+    fn older_files_still_work() {
+        let old = "taste = K\nspeichern = Strg+K\ndauer = 1.5\nzoom = nein\n\n[a]\nseite = -30.00\nhoehe = -12.00\n";
+        let c = Config::parse(old);
+        assert!(c.problems.is_empty(), "{:?}", c.problems);
+        assert_eq!((c.toggle_key.as_str(), c.save_key.as_str()), ("K", "Strg+K"));
+        assert_eq!((c.settings.duration, c.settings.zoom), (1.5, false));
+        assert_eq!(c.view("a"), Some(View { yaw: -30.0, pitch: -12.0 }));
+        let c = Config::parse(&with_view(old, "b", View { yaw: 1.0, pitch: 2.0 }));
+        assert_eq!((c.views.len(), c.problems.len()), (2, 0));
+    }
+
     #[test]
     fn mistakes_are_named_and_harmless() {
-        let c = Config::parse("taste =\ndauer = schnell\nzoom = vielleicht\nhallo\n[a]\nseite = 1\n");
+        let c = Config::parse("key =\nduration = fast\nzoom = maybe\nhello\n[a]\nside = 1\n");
         assert_eq!(c.problems.len(), 5, "{:?}", c.problems);
         assert_eq!((c.toggle_key.as_str(), c.settings.duration, c.settings.zoom), ("P", 0.9, true));
-        assert_eq!(Config::parse("dauer = 99").settings.duration, 3.0);
-        assert_eq!(Config::parse("dauer = NaN").settings.duration, 0.9);
+        assert_eq!(Config::parse("duration = 99").settings.duration, 3.0);
+        assert_eq!(Config::parse("duration = NaN").settings.duration, 0.9);
     }
 
     #[test]
     fn all_common_encodings() {
-        let wide: Vec<u8> = [0xFF, 0xFE].into_iter().chain("taste = Ö".encode_utf16().flat_map(u16::to_le_bytes)).collect();
-        let marked: Vec<u8> = [0xEF, 0xBB, 0xBF].into_iter().chain("taste = Ö".bytes()).collect();
-        for bytes in ["taste = Ö".as_bytes(), &marked, &wide, b"taste = \xD6"] {
+        let wide: Vec<u8> = [0xFF, 0xFE].into_iter().chain("key = Ö".encode_utf16().flat_map(u16::to_le_bytes)).collect();
+        let marked: Vec<u8> = [0xEF, 0xBB, 0xBF].into_iter().chain("key = Ö".bytes()).collect();
+        for bytes in ["key = Ö".as_bytes(), &marked, &wide, b"key = \xD6"] {
             assert_eq!(Config::parse(&decode(bytes)).toggle_key, "Ö");
         }
     }
@@ -215,6 +228,6 @@ mod tests {
     fn truck_names_fit_into_the_file() {
         assert_eq!(truck_key("vehicle.scania.s_2016"), "scania.s_2016");
         assert_eq!(truck_key("a]\r\n[b"), "ab");
-        assert_eq!(truck_key(""), "lkw");
+        assert_eq!(truck_key(""), "truck");
     }
 }

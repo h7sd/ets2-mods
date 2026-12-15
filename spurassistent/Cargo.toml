@@ -1,11 +1,11 @@
 [package]
 name = "spurassistent"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
-description = "Eigener Spurhalteassistent für Euro Truck Simulator 2 (SCS-SDK-Plugin)"
+description = "Lane assistant for Euro Truck Simulator 2 (SCS SDK plugin)"
 
 [lib]
-# cdylib: die DLL fürs Spiel. rlib: derselbe Code für Simulation und Probelauf.
+# cdylib: the DLL for the game. rlib: the same code for the simulation and the test run.
 crate-type = ["cdylib", "rlib"]
 
 [[bin]]
@@ -13,8 +13,8 @@ name = "simulation"
 path = "src/bin/simulation.rs"
 
 [[bin]]
-name = "probelauf"
-path = "src/bin/probelauf.rs"
+name = "test_run"
+path = "src/bin/test_run.rs"
 
 [dependencies]
 miniz_oxide = "0.8"
@@ -24,4 +24,4 @@ opt-level = 3
 lto = true
 codegen-units = 1
 strip = true
-# Kein panic = "abort": Ein Fehler im Plugin darf das Spiel nicht mitreißen.
+# No panic = "abort": an error in the plugin must not take the game down with it.

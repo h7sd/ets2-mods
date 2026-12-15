@@ -1,91 +1,92 @@
 # Navi-Blick
 
-Eine Taste fährt die Kamera in Euro Truck Simulator 2 weich aufs Navi-Display und zoomt heran.
-Noch einmal drücken, und sie fährt dorthin zurück, wo du vorher hingeschaut hast. Am Display ist
-die Maus frei, du kannst es also anklicken.
+One key moves the camera in Euro Truck Simulator 2 smoothly to the sat nav display and zooms in. Press it
+again and the camera goes back to where you were looking before. At the display the mouse is free, so you
+can click on it. The name is German and means "a look at the sat nav".
 
-Navi-Blick bewegt nur die Kamera. Spotify bringt die Mod
-[CabPlay](https://github.com/Ku3rb1s/CabPlay) aufs Display.
+Navi-Blick only moves the camera. The mod [CabPlay](https://github.com/Ku3rb1s/CabPlay) puts Spotify on the
+display.
 
-## Einbauen
+## Installing
 
-Am einfachsten geht es im [ETS2 Save Manager](https://github.com/h7sd/ets2-save-manager): Spiel
-beenden, Reiter „Online-Mods“ öffnen, bei Navi-Blick auf „Installieren“ klicken.
+The easiest way is the [ETS 2 Manager](https://github.com/h7sd/ets2-manager): quit the game, open the
+"Online mods" tab and click "Install" next to Navi-Blick.
 
-Von Hand:
+By hand:
 
-1. Spiel beenden.
-2. [navi_blick.dll](https://github.com/h7sd/ets2-mods/releases/download/mods/navi_blick.dll)
-   herunterladen und in diesen Ordner legen. Fehlt der Ordner `plugins`, leg ihn an.
+1. Quit the game.
+2. Download [navi_blick.dll](https://github.com/h7sd/ets2-mods/releases/download/mods/navi_blick.dll) and put
+   it into this folder. If the folder `plugins` is missing, create it.
 
    `Steam\steamapps\common\Euro Truck Simulator 2\bin\win_x64\plugins`
 
-Beim nächsten Start meldet das Spiel, dass erweiterte SDK-Funktionen benutzt werden. Mit OK
-bestätigen. Zum Entfernen löschst du die DLL wieder oder klickst im Manager auf „Entfernen“.
+On the next start the game reports that advanced SDK features are in use. Confirm with OK. To remove it,
+delete the DLL again or click "Remove" in the manager.
 
-## Benutzen
+## Using it
 
-| Taste | Was passiert |
+| Key | What happens |
 | --- | --- |
-| **P** | Zum Display, beim nächsten Druck zurück. Während der Fahrt kehrt die Kamera um. |
-| **Alt+P** | Speichert den jetzigen Blick als Display-Blick für diesen LKW. |
+| **P** | To the display, and back on the next press. During the move the camera turns round. |
+| **Alt+P** | Saves the current view as the display view for this truck. |
 
-Beim ersten Mal in einem LKW:
+The first time in a truck:
 
-1. **P** drücken. Die Kamera fährt ungefähr dorthin, wo das Navi meistens sitzt.
-2. Mit gedrückter rechter Maustaste genau aufs Display schauen.
-3. **Alt+P** drücken. Ein Ton bestätigt das Speichern.
+1. Press **P**. The camera moves roughly to where the sat nav usually is.
+2. Hold the right mouse button and look exactly at the display.
+3. Press **Alt+P**. A sound confirms that it was saved.
 
-Falls du in CabPlay die Ecken des Displays einrichten musst: erst **P** drücken, dann einrichten.
-So passt beides zusammen.
+If you have to set up the corners of the display in CabPlay: press **P** first, then set them up. That way
+both fit together.
 
-Schaust du mit der Maus weit vom Display weg, geht der Zoom von selbst aus.
+If you look far away from the display with the mouse, the zoom switches off by itself.
 
-## Einstellen
+## Settings
 
-Beim ersten Start legt das Plugin diese Datei an:
+On the first start the plugin creates this file:
 
-`Dokumente\Euro Truck Simulator 2\navi-blick.ini`
+`Documents\Euro Truck Simulator 2\navi-blick.ini`
 
-Du kannst sie mit dem Editor öffnen. Änderungen gelten etwa eine Sekunde nach dem Speichern, auch
-während das Spiel läuft.
+You can open it with Notepad. Changes apply about one second after saving, even while the game is running.
 
-- `taste`: die Taste für die Fahrt, zum Beispiel `P`, `Ö`, `F8`, `Num5` oder `Maus4`
-- `speichern`: die Taste zum Speichern des Blicks
-- `dauer`: Länge der Fahrt in Sekunden
-- `zoom`: `ja` oder `nein`
+- `key`: the key for the move, for example `P`, `Ö`, `F8`, `Num5` or `Mouse4`
+- `save`: the key for saving the view
+- `duration`: length of the move in seconds
+- `zoom`: `yes` or `no`
 
-Nimm keine Taste, die im Spiel schon etwas tut. Das Spiel bekommt den Tastendruck trotzdem mit.
-**Ö** ist auf deutschen Tastaturen meist schon mit „Retarder erhöhen“ belegt.
+Files from versions up to 0.1.1 use the German names `taste`, `speichern` and `dauer`. They still work.
 
-Es zählt nur genau die eingestellte Kombination. Mit **Strg+Alt+P** pausierst du in CabPlay die
-Musik, die Kamera und dein gespeicherter Blick bleiben dabei, wie sie sind. Für **Alt+P** nimmst du
-die linke Alt-Taste, denn AltGr ist auf deutschen Tastaturen dasselbe wie Strg+Alt.
+Do not use a key that already does something in the game. The game still gets the key press. On German
+keyboards **Ö** is usually already assigned to "increase retarder".
 
-Liegt eine `navi-blick.ini` neben der DLL, gilt diese.
+Only exactly the configured combination counts. With **Ctrl+Alt+P** you pause the music in CabPlay, the camera
+and your saved view stay as they are. For **Alt+P** use the left Alt key, because on many keyboards AltGr is
+the same as Ctrl+Alt.
 
-## Wenn etwas nicht klappt
+If there is a `navi-blick.ini` next to the DLL, that one applies.
 
-Das Plugin schreibt in `Dokumente\Euro Truck Simulator 2\game.log.txt`. Such dort nach
-`navi-blick`.
+## If something does not work
 
-- **Nichts passiert:** Es geht nur in der Innenansicht (Taste 1) und nicht bei angehaltenem Spiel.
-- **Der Zoom bleibt an:** In den Spieleinstellungen darf der Innenzoom nur wirken, solange die Taste
-  gehalten wird. So ist es ab Werk.
-- **Die Kamera fährt beim Schreiben im Chat los:** Das Plugin erkennt den Chat nicht. Nimm dann
-  eine Taste, die du beim Schreiben nicht brauchst.
+The plugin writes to `Documents\Euro Truck Simulator 2\game.log.txt`. Search for `navi-blick` there.
 
-## Was getestet ist
+- **Nothing happens:** it only works in the interior view (key 1) and not while the game is paused.
+- **The zoom stays on:** in the game settings the interior zoom has to work only while the key is held. That is
+  the default.
+- **The camera moves while you are typing in the chat:** the plugin does not recognise the chat. In that case
+  use a key that you do not need for typing.
 
-- Die Dreh- und Zoomrechnung stammt aus der Spielversion 1.62.3.3.
-- Ein Testprogramm (`examples/probefahrt.rs`) lädt die fertige DLL und verhält sich wie das Spiel.
-  Hin, zurück, Umkehren, Pause, Außenansicht, LKW-Wechsel, Tastenwechsel und fremde
-  Tastenkombinationen laufen dort bei 30, 60 und 165 Bildern pro Sekunde durch.
-- **Im echten Spiel ist es noch nicht gelaufen**, auch nicht zusammen mit CabPlay oder in TruckersMP.
+## What has been tested
 
-## Selbst bauen
+- The calculation for turning and zooming comes from game version 1.62.3.3.
+- A test program (`examples/test_drive.rs`) loads the finished DLL and behaves like the game. There, back,
+  turning round, pause, outside view, changing the truck, changing the key and other programs' key combinations
+  all pass at 30, 60 and 165 frames per second.
+- The real game (1.62.4.2) has loaded version 0.1.0 without errors, together with CabPlay. **How the camera
+  moves there has not been checked yet**, and neither has TruckersMP.
 
-Mit [Rust](https://rustup.rs):
+## Building it yourself
+
+With [Rust](https://rustup.rs):
 
 ```powershell
 cargo build --release
@@ -95,6 +96,11 @@ cargo build --release
 cargo test --lib
 ```
 
-Das Plugin nutzt nur die offizielle Plugin-Schnittstelle des Spiels (SCS SDK, © SCS Software,
-MIT-Lizenz) und keine fremden Pakete. Es ändert keine Spieldateien und greift nicht in den Speicher
-des Spiels ein.
+The plugin only uses the official plugin interface of the game (SCS SDK, © SCS Software, MIT licence) and no
+third-party packages. It does not change any game files and does not touch the memory of the game.
+
+## Changes
+
+- **0.1.2:** all texts in English, English names in the settings file. Nothing else has changed.
+- **0.1.1:** key combinations of other programs, such as Ctrl+Alt+P in CabPlay, are ignored.
+- **0.1.0:** first version

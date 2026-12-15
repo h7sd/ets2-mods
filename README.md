@@ -1,44 +1,47 @@
-# ETS2-Mods
+# ETS2 mods
 
-Mods für Euro Truck Simulator 2. Der
-[ETS2 Save Manager](https://github.com/h7sd/ets2-save-manager) zeigt sie ab Version 0.3.0 im Reiter
-„Online-Mods“ und baut sie mit einem Klick an der richtigen Stelle ein.
+Mods for Euro Truck Simulator 2. The [ETS 2 Manager](https://github.com/h7sd/ets2-manager) lists them in its
+"Online mods" tab and installs them in the right place with one click.
 
-| Mod | Was er macht | Stand |
+| Mod | What it does | Status |
 | --- | --- | --- |
-| [Navi-Blick](navi-blick) | Eine Taste fährt die Kamera weich aufs Navi-Display und wieder zurück. | 0.1.1, im echten Spiel noch nicht getestet |
-| [Spurassistent](spurassistent) | Hält den LKW in der Spurmitte. Nicht für TruckersMP. | 0.1.1, im echten Spiel noch nicht getestet |
-| [Realistic Start & Clutch Physics](realistic-start-physics) | Weniger Drehmoment bei niedriger Drehzahl, für ein schwereres Anfahren. | 0.1.0-alpha, Testversion |
-| [RSP Anfahren](rsp-anfahren) | Die Kupplung greift beim Schleifen schwächer. | 0.3, Testversion |
-| [CabPlay](https://github.com/Ku3rb1s/CabPlay) | Bringt Spotify, Radio und Navigation auf das Display im LKW. | Von Ku3rb1s. Hier steht nur der Link. |
+| [Navi-Blick](navi-blick) | One key moves the camera smoothly to the sat nav display and back. | 0.1.2, loads in the real game, camera not yet checked there |
+| [Spurassistent](spurassistent) | Lane assistant that keeps the truck in the middle of the lane. Not for TruckersMP. | 0.1.2, loads in the real game, steering not yet checked there |
+| [Realistic Start & Clutch Physics](realistic-start-physics) | Less torque at low revs, for a harder start. | 0.1.0-alpha, test version |
+| [RSP Anfahren](rsp-anfahren) | The clutch grips less while slipping. | 0.3, test version |
+| [CabPlay](https://github.com/Ku3rb1s/CabPlay) | Puts Spotify, radio and navigation on the display in the truck. | By Ku3rb1s. Only the link is here. |
 
-Die fertigen Dateien liegen unter [Releases](https://github.com/h7sd/ets2-mods/releases/tag/mods).
+The finished files are under [Releases](https://github.com/h7sd/ets2-mods/releases/tag/mods).
 
-## Einen Mod dazustellen
+## Adding a mod
 
-1. Die Datei beim Release `mods` hochladen. Der Name darf nur aus Buchstaben ohne Umlaute, Ziffern,
-   Punkt, Binde- und Unterstrich bestehen.
-2. In [katalog.txt](katalog.txt) einen Abschnitt ergänzen.
+1. Upload the file to the release `mods`. Its name may only contain letters without accents, digits, dots,
+   hyphens and underscores.
+2. Add an entry to [katalog.txt](katalog.txt), the list that the manager reads.
 
 ```ini
-[mein-mod]
-name = Mein Mod
+[my-mod]
+name = My mod
 version = 1.0
 art = mod
-datei = mein_mod.scs
+datei = my_mod.scs
 sha256 = …
 seite = https://github.com/h7sd/ets2-mods
-text.de = Was der Mod macht.
 text.en = What the mod does.
+text.de = Was der Mod macht.
 ```
 
-- `art`: `mod` kommt in den Mod-Ordner (`.scs` oder `.zip`), `plugin` ins Spiel (`.dll`), `seite` ist
-  nur ein Link auf einen Mod, der woanders liegt.
-- `sha256`: Prüfsumme der Datei. GitHub zeigt sie beim Release neben der Datei an. Stimmt sie nicht,
-  installiert der Manager die Datei nicht.
-- `text.…`: Beschreibung je Sprache. Fehlt eine Sprache, nimmt der Manager Englisch.
+The names of the fields are German, because every version of the manager reads them that way:
 
-Eine neue Fassung bekommt denselben Dateinamen. Danach `version` und `sha256` anpassen, dann bietet
-der Manager das Update an. Änderungen an der Liste sind nach höchstens fünf Minuten überall zu sehen.
+- `art` (kind): `mod` goes into the mod folder (`.scs` or `.zip`), `plugin` into the game (`.dll`), `seite`
+  (page) is only a link to a mod that is hosted elsewhere.
+- `datei` (file): name of the file in the release.
+- `sha256`: checksum of the file. GitHub shows it next to the file in the release. If it does not match, the
+  manager does not install the file.
+- `seite` (page): page with more information.
+- `text.…`: description for each language. If a language is missing, the manager uses English.
 
-Lade nur Mods hoch, die du selbst gemacht hast oder weitergeben darfst.
+A new version keeps the same file name. Then adjust `version` and `sha256`, and the manager offers the update.
+Changes to the list are visible everywhere after five minutes at most.
+
+Only upload mods that you made yourself or are allowed to pass on.

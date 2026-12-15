@@ -1,33 +1,32 @@
 # RSP Anfahren
 
-Version 0.3 für ETS2 1.62. Die Kupplung greift beim Schleifen schwächer. Voll eingekuppelt ist sie
-dafür fester verbunden. Gedacht für Kupplungspedal und H-Schaltung.
+Version 0.3 for ETS2 1.62. The clutch grips less while it is slipping. Fully engaged, on the other hand, the
+connection is firmer. Made for a clutch pedal and an H-shifter. "Anfahren" is German for pulling away.
 
-**Testversion:** Laut der Anleitung im Paket sind Laden und Fahrverhalten noch zu prüfen.
+**Test version:** according to the guide in the package, loading and driving behaviour still have to be
+checked.
 
-## Einbauen
+## Installing
 
-Im [ETS2 Save Manager](https://github.com/h7sd/ets2-save-manager) im Reiter „Online-Mods“ auf
-„Installieren“ klicken und den Mod danach im Reiter „Mods“ einschalten. Oder
-[die Datei](https://github.com/h7sd/ets2-mods/releases/download/mods/RSP_Anfahren_0.3.scs)
-herunterladen und nach `Dokumente\Euro Truck Simulator 2\mod` legen.
+In the [ETS 2 Manager](https://github.com/h7sd/ets2-manager), click "Install" in the "Online mods" tab and
+then switch the mod on in the "Mods" tab. Or download
+[the file](https://github.com/h7sd/ets2-mods/releases/download/mods/RSP_Anfahren_0.3.scs) and put it into
+`Documents\Euro Truck Simulator 2\mod`.
 
-## Was sich ändert
+## What changes
 
-Zwei Werte in `def/vehicle/physics.sii`:
+Two values in `def/vehicle/physics.sii`:
 
-| Wert | Spiel | Mod |
+| Value | Game | Mod |
 | --- | --- | --- |
 | `manual_clutch_viscosity_factor` | 0.5 | 0.10 |
 | `manual_clutch_connected_viscosity_factor` | 10.0 | 20.0 |
 
-## Gut zu wissen
+## Good to know
 
-- Der Mod gilt für alle LKW mit Kupplungspedal.
-- Andere Mods, die `physics.sii` ändern, vertragen sich nicht damit. Das gilt auch für den älteren
-  Kupplungstest 0.2.
-- [Realistic Start & Clutch Physics](../realistic-start-physics) kann gleichzeitig an sein.
-- Das Abwürgen des Motors steckt nicht in diesem Mod, sondern in einem eigenen Programm. Das liegt hier
-  nicht dabei.
+- The mod applies to all trucks with a clutch pedal.
+- Other mods that change `physics.sii` do not work together with it. That includes the older clutch test 0.2.
+- [Realistic Start & Clutch Physics](../realistic-start-physics) can be on at the same time.
+- Stalling the engine is not part of this mod but of a separate program. That one is not included here.
 
-Die ursprünglichen Physikdaten stammen von SCS Software.
+The original physics data is by SCS Software.

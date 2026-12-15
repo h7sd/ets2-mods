@@ -1,7 +1,7 @@
-//! Navi-Blick: eine Taste fährt die Kamera in Euro Truck Simulator 2 aufs Navi-Display und zurück.
+//! Navi-Blick: one key moves the camera in Euro Truck Simulator 2 to the sat nav display and back.
 //!
-//! Das Plugin nutzt nur die offizielle Schnittstelle des Spiels (SCS-SDK). Es liest über die
-//! Telemetrie, wohin der Fahrer schaut, und dreht die Kamera als zusätzliches Eingabegerät.
+//! The plugin only uses the official interface of the game (SCS SDK). It reads from the telemetry where the
+//! driver is looking and turns the camera as an additional input device.
 
 pub mod config;
 pub mod pilot;
@@ -20,11 +20,11 @@ use config::Config;
 use pilot::{Outcome, Output, Pilot, View};
 use windows::{Button, Combo, Sound};
 
-/// Ungefähr dort sitzt das Navi in den meisten LKW. Gilt, bis ein eigener Blick gespeichert ist.
+/// This is roughly where the sat nav is in most trucks. Applies until an own view is saved.
 const USUAL_DISPLAY: View = View { yaw: -33.0, pitch: -20.0 };
 const GAME_FOLDER: &str = "Euro Truck Simulator 2";
 
-/// Reihenfolge wie in `INPUTS`.
+/// Order as in `INPUTS`.
 const ROTATE: u32 = 0;
 const LEFT_RIGHT: u32 = 1;
 const UP_DOWN: u32 = 2;
@@ -39,7 +39,7 @@ const INPUTS: [(&CStr, &CStr, u32); 4] = [
 static PLUGIN: Mutex<Option<Plugin>> = Mutex::new(None);
 static LOG: Mutex<Option<sdk::LogFn>> = Mutex::new(None);
 
-/// Einstellungen samt der Datei, aus der sie stammen.
+/// Settings including the file they come from.
 struct Store {
     path: Option<PathBuf>,
     changed: Option<SystemTime>,
@@ -53,19 +53,19 @@ struct Plugin {
     store: Store,
     pilot: Pilot,
     truck: String,
-    /// Blickrichtung, wie das Spiel sie meldet.
+    /// Direction of view as the game reports it.
     head: Option<(f64, f64)>,
     paused: bool,
-    /// Uhr des Spiels in Mikrosekunden und die eigene als Ersatz.
+    /// The game's clock in microseconds and an own one as a fallback.
     render_time: Option<u64>,
     frame_length: Option<f64>,
     last_frame: Option<Instant>,
     toggle_button: Button,
     save_button: Button,
     output: Output,
-    /// Was das Spiel zuletzt bekommen hat. `None`: alles neu schicken.
+    /// What the game got last. `None`: send everything again.
     sent: [Option<u32>; 4],
-    /// Meldungen fürs Spielprotokoll. Geschrieben wird erst, wenn nichts mehr gesperrt ist.
+    /// Messages for the game log. They are only written once nothing is locked any more.
     messages: Vec<(i32, String)>,
 }
 
@@ -89,13 +89,13 @@ impl Store {
         Some((config::decode(&fs::read(path).ok()?), changed))
     }
 
-    /// Liest die Datei neu, wenn sie sich geändert hat. Fehlt sie beim Start, wird sie angelegt.
+    /// Reads the file again if it has changed. If it is missing at the start, it is created.
     fn load(&mut self, first: bool, messages: &mut Vec<(i32, String)>) {
         self.next_look = Instant::now() + Duration::from_secs(1);
         if first {
             if let Some(path) = self.path.as_ref().filter(|p| !p.exists()) {
                 if let Err(e) = fs::write(path, config::DEFAULT_TEXT.replace('\n', "\r\n")) {
-                    messages.push((sdk::LOG_WARNING, format!("{} lässt sich nicht anlegen: {e}", config::FILE_NAME)));
+                    messages.push((sdk::LOG_WARNING, format!("cannot create {}: {e}", config::FILE_NAME)));
                 }
             }
         } else {
@@ -118,14 +118,14 @@ impl Store {
         let mut warn = |text: String| messages.push((sdk::LOG_WARNING, text));
         let mut key = |text: &str, usual: &str| {
             Combo::parse(text)
-                .map_err(|e| warn(format!("{e}. Es gilt {usual}.")))
+                .map_err(|e| warn(format!("{e}. Using {usual} instead.")))
                 .or_else(|()| Combo::parse(usual))
                 .ok()
         };
         self.toggle_key = key(&config.toggle_key, "P");
         self.save_key = key(&config.save_key, "Alt+P");
         if self.save_key == self.toggle_key {
-            warn("„taste“ und „speichern“ sind gleich. Speichern ist deshalb aus.".into());
+            warn("“key” and “save” are the same. Saving is therefore off.".into());
             self.save_key = None;
         }
         for problem in &config.problems {
@@ -133,21 +133,21 @@ impl Store {
         }
         messages.push((
             sdk::LOG_MESSAGE,
-            format!("Taste {}, Blick speichern mit {}", config.toggle_key, config.save_key),
+            format!("key {}, save the view with {}", config.toggle_key, config.save_key),
         ));
         self.config = config;
     }
 
     fn save_view(&mut self, truck: &str, view: View, messages: &mut Vec<(i32, String)>) -> Result<(), String> {
-        let path = self.path.clone().ok_or("der Ordner des Spiels in „Dokumente“ fehlt")?;
-        // Gibt es die Datei, lässt sich aber nicht lesen, darf sie nicht überschrieben werden.
+        let path = self.path.clone().ok_or("the folder of the game in “Documents” is missing")?;
+        // If the file exists but cannot be read, it must not be overwritten.
         let text = match fs::read(&path) {
             Ok(bytes) => config::decode(&bytes),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => config::DEFAULT_TEXT.replace('\n', "\r\n"),
             Err(e) => return Err(e.to_string()),
         };
         let text = config::with_view(&text, truck, view);
-        let new = path.with_extension("ini.neu");
+        let new = path.with_extension("ini.new");
         fs::write(&new, &text).and_then(|()| fs::rename(&new, &path)).map_err(|e| e.to_string())?;
         self.changed = fs::metadata(&path).ok().and_then(|m| m.modified().ok());
         self.apply(Config::parse(&text), messages);
@@ -163,9 +163,9 @@ impl Plugin {
         Plugin {
             store,
             pilot: Pilot::default(),
-            truck: "lkw".into(),
+            truck: "truck".into(),
             head: None,
-            // Das Spiel beginnt angehalten und meldet sich, wenn es losgeht.
+            // The game starts paused and reports when it gets going.
             paused: true,
             render_time: None,
             frame_length: None,
@@ -200,7 +200,7 @@ impl Plugin {
         self.render_time = Some(info.render_time);
     }
 
-    /// Ein Bild ist fertig: Tasten prüfen und ausrechnen, was im nächsten passieren soll.
+    /// A frame is finished: check the keys and work out what should happen in the next one.
     fn frame_end(&mut self) {
         let now = Instant::now();
         let own_length = self.last_frame.replace(now).map(|last| (now - last).as_secs_f64());
@@ -221,7 +221,7 @@ impl Plugin {
         let (output, outcome) = self.pilot.step(dt, self.head, settings);
         self.output = output;
         if outcome == Some(Outcome::NoResponse) {
-            self.note("Die Kamera dreht sich nicht mit. Das geht nur in der Innenansicht.");
+            self.note("The camera does not move. This only works in the interior view.");
         }
 
         if save_pressed {
@@ -230,10 +230,10 @@ impl Plugin {
             let view = self.store.config.view(&self.truck);
             if view.is_none() && !self.pilot.at_display() && !self.pilot.is_moving() {
                 let key = self.store.config.save_key.clone();
-                self.note(format!("Für {} ist noch kein Blick gespeichert ({key}).", self.truck));
+                self.note(format!("No view saved for {} yet ({key}).", self.truck));
             }
             if !self.pilot.toggle(view.unwrap_or(USUAL_DISPLAY), settings) {
-                self.note("Das Spiel meldet gerade keine Blickrichtung.");
+                self.note("The game is not reporting a direction of view right now.");
             }
         }
     }
@@ -246,22 +246,22 @@ impl Plugin {
         match self.store.save_view(&self.truck, view, &mut self.messages) {
             Ok(()) => {
                 self.pilot.park();
-                self.note(format!("Blick für {} gespeichert.", self.truck));
+                self.note(format!("View for {} saved.", self.truck));
                 windows::play(Sound::Saved);
             }
             Err(e) => {
-                self.messages.push((sdk::LOG_WARNING, format!("Blick nicht gespeichert: {e}")));
+                self.messages.push((sdk::LOG_WARNING, format!("View not saved: {e}")));
                 windows::play(Sound::Failed);
             }
         }
     }
 
-    /// Nächste Änderung für das Spiel oder `None`, wenn es alles weiß.
+    /// Next change for the game, or `None` if it knows everything.
     fn next_input(&mut self, flags: u32) -> Option<sdk::InputEvent> {
         if flags & sdk::INPUT_AFTER_ACTIVATION != 0 {
             self.sent = [None; 4];
         }
-        // Kommen keine Bilder mehr, darf kein alter Wert stehen bleiben: er würde immer weiter drehen.
+        // If no more frames arrive, no old value may remain: it would keep turning forever.
         if self.last_frame.is_none_or(|last| last.elapsed() > Duration::from_millis(300)) {
             self.output = Output::default();
         }
@@ -294,8 +294,8 @@ fn log(kind: i32, text: &str) {
     }
 }
 
-/// Führt etwas mit dem Plugin aus und schreibt danach seine Meldungen. Ein Fehler darin schaltet
-/// nur das Plugin ab, das Spiel läuft weiter.
+/// Runs something with the plugin and writes its messages afterwards. An error in it only turns off the
+/// plugin, the game keeps running.
 fn with_plugin<T>(work: impl FnOnce(&mut Plugin) -> T) -> Option<T> {
     let run = || {
         let mut guard = lock(&PLUGIN);
@@ -313,24 +313,24 @@ fn with_plugin<T>(work: impl FnOnce(&mut Plugin) -> T) -> Option<T> {
         Ok(None) => None,
         Err(_) => {
             *lock(&PLUGIN) = None;
-            log(sdk::LOG_WARNING, "Unerwarteter Fehler, das Plugin ist bis zum Neustart aus.");
+            log(sdk::LOG_WARNING, "Unexpected error, the plugin is off until the next start.");
             None
         }
     }
 }
 
-/// Ist das unser Spiel? Merkt sich dann auch, wohin Meldungen gehen.
+/// Is this our game? Then also remembers where messages go.
 unsafe fn accept_game(common: &sdk::CommonParams) -> bool {
     *lock(&LOG) = Some(common.log);
     let ets2 = !common.game_id.is_null() && CStr::from_ptr(common.game_id) == c"eut2";
     if !ets2 {
-        log(sdk::LOG_WARNING, "Dieses Plugin ist nur für Euro Truck Simulator 2.");
+        log(sdk::LOG_WARNING, "This plugin is only for Euro Truck Simulator 2.");
     }
     ets2
 }
 
 /// # Safety
-/// Wird vom Spiel mit gültigen Zeigern aufgerufen.
+/// Called by the game with valid pointers.
 #[no_mangle]
 pub unsafe extern "system" fn scs_telemetry_init(version: u32, params: *const sdk::TelemetryParams) -> i32 {
     if version != sdk::TELEMETRY_1_00 && version != sdk::TELEMETRY_1_01 {
@@ -361,10 +361,10 @@ pub unsafe extern "system" fn scs_telemetry_init(version: u32, params: *const sd
         ) == sdk::OK;
     if !ok {
         *lock(&PLUGIN) = None;
-        log(sdk::LOG_WARNING, "Das Spiel gibt die Blickrichtung nicht her, das Plugin bleibt aus.");
+        log(sdk::LOG_WARNING, "The game does not provide the direction of view, the plugin stays off.");
         return sdk::GENERIC_ERROR;
     }
-    with_plugin(|p| p.note(concat!("Version ", env!("CARGO_PKG_VERSION"), " bereit")));
+    with_plugin(|p| p.note(concat!("Version ", env!("CARGO_PKG_VERSION"), " ready")));
     sdk::OK
 }
 
@@ -374,7 +374,7 @@ pub extern "system" fn scs_telemetry_shutdown() {
 }
 
 /// # Safety
-/// Wird vom Spiel mit gültigen Zeigern aufgerufen.
+/// Called by the game with valid pointers.
 #[no_mangle]
 pub unsafe extern "system" fn scs_input_init(version: u32, params: *const sdk::InputParams) -> i32 {
     if version != sdk::INPUT_1_00 {
@@ -402,7 +402,7 @@ pub unsafe extern "system" fn scs_input_init(version: u32, params: *const sdk::I
     };
     let result = (params.register_device)(&device);
     if result != sdk::OK {
-        log(sdk::LOG_WARNING, &format!("Das Spiel nimmt die Kamerasteuerung nicht an (Fehler {result})."));
+        log(sdk::LOG_WARNING, &format!("The game does not accept the camera control (error {result})."));
         return sdk::GENERIC_ERROR;
     }
     sdk::OK
@@ -435,7 +435,7 @@ unsafe extern "system" fn on_event(event: u32, info: *const c_void, _: sdk::Cont
     });
 }
 
-/// Kennung des LKW, falls die Meldung vom LKW handelt. Ohne LKW gibt es keine.
+/// Identifier of the truck if the message is about the truck. Without a truck there is none.
 unsafe fn truck_id(info: &sdk::Configuration) -> Option<String> {
     if info.id.is_null() || CStr::from_ptr(info.id) != c"truck" || info.attributes.is_null() {
         return None;

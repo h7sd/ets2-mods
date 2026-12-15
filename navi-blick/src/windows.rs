@@ -1,4 +1,4 @@
-//! Tasten, Ton und Ordner: die wenigen Windows-Funktionen, die das Plugin braucht.
+//! Keys, sound and folders: the few Windows functions that the plugin needs.
 
 use std::ffi::{c_void, OsString};
 use std::os::windows::ffi::OsStringExt;
@@ -41,7 +41,7 @@ const ALT: i32 = 0x12;
 const LEFT_WINDOWS: i32 = 0x5B;
 const RIGHT_WINDOWS: i32 = 0x5C;
 
-/// Eine Taste, auf Wunsch zusammen mit Strg, Umschalt oder Alt.
+/// A key, optionally together with Ctrl, Shift or Alt.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Combo {
     key: i32,
@@ -51,14 +51,14 @@ pub struct Combo {
 }
 
 impl Combo {
-    /// Liest zum Beispiel `Ö`, `F8` oder `Strg+P`.
+    /// Reads for example `Ö`, `F8` or `Strg+P`.
     pub fn parse(text: &str) -> Result<Self, String> {
         Self::parse_with(text, on_this_keyboard)
     }
 
     fn parse_with(text: &str, find: impl Fn(char) -> Option<i32>) -> Result<Self, String> {
         let text = text.trim();
-        // "Strg++" meint die Plus-Taste.
+        // "Strg++" means the plus key.
         let (modifiers, name) = match text.strip_suffix('+') {
             Some(rest) => (rest.trim_end().strip_suffix('+').unwrap_or(rest), "+"),
             None => text.rsplit_once('+').unwrap_or(("", text)),
@@ -69,7 +69,7 @@ impl Combo {
                 "strg" | "ctrl" | "steuerung" => combo.ctrl = true,
                 "umschalt" | "shift" => combo.shift = true,
                 "alt" => combo.alt = true,
-                _ => return Err(format!("„{m}“ in „{text}“ kenne ich nicht")),
+                _ => return Err(format!("I do not know “{m}” in “{text}”")),
             }
         }
         let name = name.trim();
@@ -78,27 +78,27 @@ impl Combo {
             (Some(c), None) => find(c),
             _ => named(&name.to_lowercase()),
         }
-        .ok_or_else(|| format!("die Taste „{name}“ gibt es auf dieser Tastatur nicht"))?;
+        .ok_or_else(|| format!("this keyboard has no key “{name}”"))?;
         Ok(combo)
     }
 
-    /// Sind genau die verlangten Zusatztasten unten? Strg+Alt+P ist nicht Alt+P, sondern gehört
-    /// einem anderen Programm. CabPlay pausiert damit zum Beispiel die Musik.
+    /// Are exactly the required modifier keys down? Ctrl+Alt+P is not Alt+P but belongs to another program.
+    /// CabPlay for example pauses the music with it.
     fn modifiers_fit(&self) -> bool {
         let windows = held(LEFT_WINDOWS) || held(RIGHT_WINDOWS);
         held(CTRL) == self.ctrl && held(SHIFT) == self.shift && held(ALT) == self.alt && !windows
     }
 }
 
-/// Merkt sich von Bild zu Bild, ob eine Taste unten ist.
+/// Remembers from frame to frame whether a key is down.
 #[derive(Default)]
 pub struct Button {
     down: bool,
 }
 
 impl Button {
-    /// Geht die Taste in diesem Bild herunter? Die Zusatztasten zählen nur in diesem Moment.
-    /// Lässt man bei Alt+P zuerst Alt los, bleibt ein P übrig, das nicht als eigener Druck gilt.
+    /// Does the key go down in this frame? The modifier keys only count at this moment. If you release Alt
+    /// first after Alt+P, a P remains that does not count as a press of its own.
     pub fn pressed(&mut self, combo: Option<Combo>) -> bool {
         let down = combo.is_some_and(|c| held(c.key));
         let was_down = std::mem::replace(&mut self.down, down);
@@ -130,7 +130,7 @@ fn named(name: &str) -> Option<i32> {
     })
 }
 
-/// Sucht ein Zeichen auf der eingestellten Tastatur. Ö liegt je nach Sprache woanders.
+/// Looks for a character on the selected keyboard. Ö is somewhere else depending on the language.
 fn on_this_keyboard(c: char) -> Option<i32> {
     let mut units = [0u16; 2];
     let [unit] = c.to_lowercase().next()?.encode_utf16(&mut units) else { return None };
@@ -142,7 +142,7 @@ fn held(key: i32) -> bool {
     unsafe { GetAsyncKeyState(key) < 0 }
 }
 
-/// Tasten zählen nur, wenn das Spiel vorne ist. Sonst ginge die Fahrt beim Tippen im Browser los.
+/// Keys only count while the game is in front. Otherwise the move would start while typing in the browser.
 pub fn game_in_front() -> bool {
     let mut process = 0;
     unsafe { GetWindowThreadProcessId(GetForegroundWindow(), &mut process) };
@@ -163,7 +163,7 @@ pub fn play(sound: Sound) {
     unsafe { MessageBeep(kind) };
 }
 
-/// Ordner, in dem die DLL liegt.
+/// Folder that contains the DLL.
 pub fn own_folder() -> Option<PathBuf> {
     const FROM_ADDRESS: u32 = 4;
     const KEEP_COUNT: u32 = 2;
@@ -181,7 +181,7 @@ pub fn own_folder() -> Option<PathBuf> {
         .map(Into::into)
 }
 
-/// Der Ordner „Dokumente“, auch wenn er zu OneDrive verschoben ist.
+/// The "Documents" folder, even if it was moved to OneDrive.
 pub fn documents() -> Option<PathBuf> {
     let mut path = std::ptr::null_mut();
     unsafe {
@@ -199,7 +199,7 @@ pub fn documents() -> Option<PathBuf> {
 mod tests {
     use super::*;
 
-    /// Deutsche Tastatur im Kleinen.
+    /// A German keyboard in miniature.
     fn german(c: char) -> Option<i32> {
         match c.to_lowercase().next()? {
             c @ ('a'..='z' | '0'..='9') => Some(c.to_ascii_uppercase() as i32),
@@ -223,7 +223,7 @@ mod tests {
         assert_eq!(key("Strg+P"), Ok(Combo { key: 0x50, ctrl: true, shift: false, alt: false }));
         assert_eq!(key("Strg++"), Ok(Combo { key: 0xBB, ctrl: true, shift: false, alt: false }));
         assert_eq!(key("ctrl + Alt + Umschalt + ö"), Ok(Combo { key: 0xC0, ctrl: true, shift: true, alt: true }));
-        for wrong in ["", "F25", "Num12", "Banane", "Hyper+P", "Strg+"] {
+        for wrong in ["", "F25", "Num12", "Banana", "Hyper+P", "Strg+"] {
             assert!(key(wrong).is_err() || wrong == "Strg+", "{wrong}");
         }
     }

@@ -1,0 +1,79 @@
+PASSED  the DLL loads
+PASSED  all four entry points of the SDK are there
+PASSED  an unknown SDK version is refused
+PASSED  another game is refused
+PASSED  input device registered
+    [spurassistent] Spurassistent 0.1.2
+PASSED  telemetry registered
+PASSED  the start of the game is not held up, the map loads in the background
+PASSED  the device steers without any key binding: spurassistent / steering (1 input)
+    [spurassistent] truck: wheelbase 3.80 m, rear axle 2.40 m behind the origin
+    [spurassistent] trailer: 7.8 m from the kingpin to the axles
+Route: ger hw 2 lanes one way tmpl at 1265/-560
+    [spurassistent] map read: 58530 road pieces, 19466 junctions, 338 road kinds, 282 sectors, 0 unreadable, 0 not assigned
+    [spurassistent]      0.0 s  switched on  (at 0/0, 0 km/h)
+PASSED  map read after 0.6 s
+    [spurassistent]      0.0 s  steering  (at 1265/-562, 80 km/h)
+PASSED  100 s of motorway with the finished DLL, largest deviation 0.24 m
+PASSED  the DLL steers
+PASSED  longest computing time in one frame: 0.72 ms
+    [spurassistent]    100.0 s  hands over: the truck was moved  (at -10429/19003, 80 km/h)
+    [spurassistent]    100.2 s  steering  (at -10432/18999, 80 km/h)
+PASSED  takes over again after a change of place
+    [spurassistent]    107.0 s  hands over: indicator on  (at -10517/18875, 80 km/h)
+PASSED  indicator: steering handed over after 0.52 s
+    [spurassistent]    109.0 s  steering  (at -10542/18838, 80 km/h)
+PASSED  takes over again by itself afterwards
+    [spurassistent]    113.5 s  hands over: you are braking  (at -10598/18755, 80 km/h)
+PASSED  brake: steering handed over after 0.52 s
+    [spurassistent]    115.5 s  steering  (at -10623/18718, 80 km/h)
+    [spurassistent]    120.0 s  learned: steer ratio 0.695, understeer 0.00082
+PASSED  takes over again after that too
+    [spurassistent]    120.0 s  hands over: the truck was moved  (at 2099/-3074, 80 km/h)
+    [spurassistent]    120.3 s  steering  (at 2099/-3079, 80 km/h)
+PASSED  truck driving out of the bend: takes over and catches it, largest deviation 0.50 m
+    [spurassistent]    125.0 s  hands over: the truck was moved  (at 2099/-3074, 80 km/h)
+    [spurassistent]    125.3 s  steering  (at 2099/-3079, 80 km/h)
+PASSED  takes over in a bend in which the person steers, largest deviation 0.17 m
+PASSED  then holds the bend, largest deviation 0.02 m
+    [spurassistent]    133.5 s  hands over: indicator on  (at 2075/-3260, 80 km/h)
+MEASURED  indicator in a bend with a radius of 564 m, nobody steers: wheels at the line after 2.0 s
+    [spurassistent]    137.1 s  steering  (at -10448/18976, 80 km/h)
+PASSED  takes over again on a straight road
+    [spurassistent]    142.6 s  hands over: you are steering  (at -10517/18875, 80 km/h)
+PASSED  steering wheel: steering handed over after 0.52 s
+    [spurassistent]    144.6 s  steering  (at -10448/18976, 80 km/h)
+PASSED  Ctrl+F8, Ctrl released first: does not switch
+PASSED  Alt+F8, Alt released first: does not switch
+PASSED  Shift+F8, Shift released first: does not switch
+PASSED  Windows+F8, Windows released first: does not switch
+PASSED  Ctrl+F8, F8 released first: does not switch
+PASSED  F8 held while changing back to the game: does not switch
+PASSED  the same if the game draws no frames in the background
+PASSED  keeps steering through all of this
+    [spurassistent]    152.6 s  switched off  (at -10548/18828, 80 km/h)
+PASSED  F8 alone switches off, only once even if held for long
+    [spurassistent]    153.6 s  switched on  (at -10562/18809, 80 km/h)
+    [spurassistent]    153.7 s  steering  (at -10562/18809, 80 km/h)
+PASSED  F8 once more switches on again
+    [spurassistent]    154.8 s  hands over: the truck was moved  (at -10429/19003, 80 km/h)
+    [spurassistent]    155.0 s  steering  (at -10432/18999, 80 km/h)
+PASSED  steers again before the pause
+    [spurassistent]    161.8 s  hands over: game paused  (at -10516/18875, 80 km/h)
+PASSED  pause: steering at zero at once
+    [spurassistent] finished
+    [spurassistent] Spurassistent 0.1.2
+PASSED  can be restarted while the game is running
+    [spurassistent] map read: 58530 road pieces, 19466 junctions, 338 road kinds, 282 sectors, 0 unreadable, 0 not assigned
+    [spurassistent]      0.0 s  switched on  (at -10517/18875, 80 km/h)
+PASSED  F8 already held at the start: does not switch
+    [spurassistent] finished
+    [spurassistent] Spurassistent 0.1.2
+    [spurassistent] map read: 58530 road pieces, 19466 junctions, 338 road kinds, 282 sectors, 0 unreadable, 0 not assigned
+    [spurassistent]      0.0 s  switched on  (at -10523/18866, 80 km/h)
+PASSED  Ctrl+F8 set as the own key: only switches with Ctrl
+    [spurassistent] finished
+PASSED  the DLL unloads cleanly
+PASSED  recording written, 1388 lines
+
+All passed

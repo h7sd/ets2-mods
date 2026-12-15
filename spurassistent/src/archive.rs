@@ -1,4 +1,4 @@
-//! Liest die `.scs`-Archive des Spiels (HashFS, Version 2). Nur lesend.
+//! Reads the `.scs` archives of the game (HashFS, version 2). Read only.
 
 use std::collections::HashMap;
 use std::fs::File;
@@ -39,7 +39,7 @@ fn weak(s: &[u8], i: usize, a: u64, b: u64) -> (u64, u64) {
     (a.wrapping_add(z), b.wrapping_add(c))
 }
 
-/// CityHash64 in der Fassung, mit der das Spiel seine Pfade ablegt.
+/// CityHash64 in the variant that the game uses to store its paths.
 pub fn city(s: &[u8]) -> u64 {
     let n = s.len();
     let len = n as u64;
@@ -116,130 +116,130 @@ pub fn city(s: &[u8]) -> u64 {
     }
 }
 
-fn fehler(text: impl Into<String>) -> io::Error {
+fn error(text: impl Into<String>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, text.into())
 }
 
-fn auspacken(roh: &[u8], groesse: usize) -> io::Result<Vec<u8>> {
-    miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(roh, groesse.max(1))
-        .map_err(|e| fehler(format!("Entpacken: {:?}", e.status)))
+fn unpack(raw: &[u8], size: usize) -> io::Result<Vec<u8>> {
+    miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(raw, size.max(1))
+        .map_err(|e| error(format!("unpacking: {:?}", e.status)))
 }
 
-pub struct Archiv {
+pub struct Archive {
     pub name: String,
-    datei: File,
+    file: File,
     meta: Vec<u32>,
     index: HashMap<u64, (u32, u16)>,
 }
 
-impl Archiv {
-    pub fn oeffnen(pfad: &Path) -> io::Result<Archiv> {
-        let datei = File::open(pfad)?;
-        let laenge = datei.metadata()?.len();
-        let mut kopf = [0u8; 0x40];
-        datei.seek_read(&mut kopf, 0)?;
-        let u32_at = |i: usize| f32le(&kopf, i) as usize;
-        if &kopf[0..4] != b"SCS#" || u16::from_le_bytes([kopf[4], kopf[5]]) != 2 {
-            return Err(fehler("kein HashFS Version 2"));
+impl Archive {
+    pub fn open(route: &Path) -> io::Result<Archive> {
+        let file = File::open(route)?;
+        let length = file.metadata()?.len();
+        let mut header = [0u8; 0x40];
+        file.seek_read(&mut header, 0)?;
+        let u32_at = |i: usize| f32le(&header, i) as usize;
+        if &header[0..4] != b"SCS#" || u16::from_le_bytes([header[4], header[5]]) != 2 {
+            return Err(error("not HashFS version 2"));
         }
-        if u16::from_le_bytes([kopf[6], kopf[7]]) != 0 {
-            return Err(fehler("Archiv mit Salz wird nicht unterstützt"));
+        if u16::from_le_bytes([header[6], header[7]]) != 0 {
+            return Err(error("archives with a salt are not supported"));
         }
-        let (anzahl, e_len, m_anzahl, m_len) = (u32_at(12), u32_at(16), u32_at(20), u32_at(24));
-        let (e_start, m_start) = (f64le(&kopf, 28), f64le(&kopf, 36));
-        if e_start + e_len as u64 > laenge || m_start + m_len as u64 > laenge {
-            return Err(fehler("Inhaltsverzeichnis unvollständig"));
+        let (count, e_len, m_count, m_len) = (u32_at(12), u32_at(16), u32_at(20), u32_at(24));
+        let (e_start, m_start) = (f64le(&header, 28), f64le(&header, 36));
+        if e_start + e_len as u64 > length || m_start + m_len as u64 > length {
+            return Err(error("table of contents is incomplete"));
         }
-        let lies = |start: u64, n: usize, voll: usize| -> io::Result<Vec<u8>> {
+        let read_part = |start: u64, n: usize, full: usize| -> io::Result<Vec<u8>> {
             let mut b = vec![0u8; n];
-            lies_ganz(&datei, &mut b, start)?;
-            auspacken(&b, voll)
+            read_whole(&file, &mut b, start)?;
+            unpack(&b, full)
         };
-        let et = lies(e_start, e_len, anzahl * 16)?;
-        let mt = lies(m_start, m_len, m_anzahl * 4)?;
+        let et = read_part(e_start, e_len, count * 16)?;
+        let mt = read_part(m_start, m_len, m_count * 4)?;
         let meta = mt.chunks_exact(4).map(|c| u32::from_le_bytes(c.try_into().unwrap())).collect();
         let index = et
             .chunks_exact(16)
             .map(|c| (f64le(c, 0), (f32le(c, 8) as u32, u16::from_le_bytes([c[12], c[13]]))))
             .collect();
-        let name = pfad.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-        Ok(Archiv { name, datei, meta, index })
+        let name = route.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        Ok(Archive { name, file, meta, index })
     }
 
-    /// Inhalt eines Eintrags; `true`, wenn es ein Verzeichnis ist.
-    pub fn holen(&self, hash: u64) -> Option<(bool, Vec<u8>)> {
-        let &(erster, anzahl) = self.index.get(&hash)?;
-        for k in 0..anzahl as usize {
-            let m = *self.meta.get(erster as usize + k)?;
-            let (art, at) = (m >> 24, (m & 0xff_ffff) as usize);
-            if art != 128 && art != 129 {
+    /// Content of an entry; `true` if it is a directory.
+    pub fn fetch(&self, hash: u64) -> Option<(bool, Vec<u8>)> {
+        let &(first, count) = self.index.get(&hash)?;
+        for k in 0..count as usize {
+            let m = *self.meta.get(first as usize + k)?;
+            let (kind, at) = (m >> 24, (m & 0xff_ffff) as usize);
+            if kind != 128 && kind != 129 {
                 continue;
             }
             let f = self.meta.get(at..at + 4)?;
-            let (klein, gepackt, gross) = ((f[0] & 0x0fff_ffff) as usize, f[0] >> 28, (f[1] & 0x0fff_ffff) as usize);
-            let mut b = vec![0u8; if gepackt != 0 { klein } else { gross }];
-            lies_ganz(&self.datei, &mut b, f[3] as u64 * 16).ok()?;
-            let b = match gepackt {
+            let (small, packed, big) = ((f[0] & 0x0fff_ffff) as usize, f[0] >> 28, (f[1] & 0x0fff_ffff) as usize);
+            let mut b = vec![0u8; if packed != 0 { small } else { big }];
+            read_whole(&self.file, &mut b, f[3] as u64 * 16).ok()?;
+            let b = match packed {
                 0 => b,
-                1 => auspacken(&b, gross).ok()?,
+                1 => unpack(&b, big).ok()?,
                 _ => return None,
             };
-            return Some((art == 129, b));
+            return Some((kind == 129, b));
         }
         None
     }
 }
 
-fn lies_ganz(datei: &File, mut b: &mut [u8], mut ab: u64) -> io::Result<()> {
+fn read_whole(file: &File, mut b: &mut [u8], mut position: u64) -> io::Result<()> {
     while !b.is_empty() {
-        let n = datei.seek_read(b, ab)?;
+        let n = file.seek_read(b, position)?;
         if n == 0 {
             return Err(io::ErrorKind::UnexpectedEof.into());
         }
         b = &mut b[n..];
-        ab += n as u64;
+        position += n as u64;
     }
     Ok(())
 }
 
-/// Alle Archive des Spiels in Ladereihenfolge; spätere überdecken frühere.
-pub struct Spiel {
-    pub archive: Vec<Archiv>,
+/// All archives of the game in loading order; later ones cover earlier ones.
+pub struct Game {
+    pub archives: Vec<Archive>,
 }
 
-impl Spiel {
-    pub fn oeffnen(ordner: &Path) -> io::Result<Spiel> {
-        let mut pfade: Vec<_> = std::fs::read_dir(ordner)?
+impl Game {
+    pub fn open(folder: &Path) -> io::Result<Game> {
+        let mut routes: Vec<_> = std::fs::read_dir(folder)?
             .flatten()
             .map(|e| e.path())
             .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("scs")))
             .collect();
-        pfade.sort_by_key(|p| {
+        routes.sort_by_key(|p| {
             let n = p.file_stem().unwrap_or_default().to_string_lossy().to_lowercase();
             (n.starts_with("dlc_"), n)
         });
-        let archive: Vec<_> = pfade.iter().filter_map(|p| Archiv::oeffnen(p).ok()).collect();
-        if archive.is_empty() {
-            return Err(fehler("keine lesbaren Spielarchive gefunden"));
+        let archives: Vec<_> = routes.iter().filter_map(|p| Archive::open(p).ok()).collect();
+        if archives.is_empty() {
+            return Err(error("no readable game archives found"));
         }
-        Ok(Spiel { archive })
+        Ok(Game { archives })
     }
 
-    pub fn datei(&self, pfad: &str) -> Option<Vec<u8>> {
-        let h = city(pfad.trim_start_matches('/').as_bytes());
-        self.archive.iter().rev().find_map(|a| a.holen(h)).filter(|(ordner, _)| !ordner).map(|(_, b)| b)
+    pub fn file(&self, route: &str) -> Option<Vec<u8>> {
+        let h = city(route.trim_start_matches('/').as_bytes());
+        self.archives.iter().rev().find_map(|a| a.fetch(h)).filter(|(folder, _)| !folder).map(|(_, b)| b)
     }
 
-    pub fn text(&self, pfad: &str) -> Option<String> {
-        self.datei(pfad).map(|b| String::from_utf8_lossy(&b).into_owned())
+    pub fn text(&self, route: &str) -> Option<String> {
+        self.file(route).map(|b| String::from_utf8_lossy(&b).into_owned())
     }
 
-    /// Dateinamen eines Ordners, je Archiv getrennt
-    pub fn ordner(&self, pfad: &str) -> Vec<(usize, String)> {
-        let h = city(pfad.trim_matches('/').as_bytes());
-        let mut aus = Vec::new();
-        for (i, a) in self.archive.iter().enumerate() {
-            let Some((true, b)) = a.holen(h) else { continue };
+    /// File names in a folder, separately for each archive
+    pub fn folder(&self, route: &str) -> Vec<(usize, String)> {
+        let h = city(route.trim_matches('/').as_bytes());
+        let mut out = Vec::new();
+        for (i, a) in self.archives.iter().enumerate() {
+            let Some((true, b)) = a.fetch(h) else { continue };
             if b.len() < 4 {
                 continue;
             }
@@ -248,11 +248,11 @@ impl Spiel {
             for k in 0..n {
                 let Some(&l) = b.get(4 + k) else { break };
                 let Some(s) = b.get(o..o + l as usize) else { break };
-                aus.push((i, String::from_utf8_lossy(s).into_owned()));
+                out.push((i, String::from_utf8_lossy(s).into_owned()));
                 o += l as usize;
             }
         }
-        aus
+        out
     }
 }
 
@@ -261,8 +261,8 @@ mod tests {
     use super::city;
 
     #[test]
-    fn pfad_hash_wie_im_spiel() {
-        // Werte aus def.scs, siehe MACHBARKEIT.md
+    fn path_hash_as_in_the_game() {
+        // Values from def.scs, see FEASIBILITY.md
         assert_eq!(city(b""), 0x9ae1_6a3b_2f90_404f);
         assert_eq!(city(b"def"), 0x2c6f_469e_fb31_c45a);
         assert_eq!(city(b"def/world"), 0x8b41_9af4_bcde_2c23);

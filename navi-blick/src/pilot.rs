@@ -1,10 +1,10 @@
-//! Die Kamerafahrt: rechnet für jedes Bild aus, wie weit sich die Kamera drehen soll.
+//! The camera move: works out for every frame how far the camera should turn.
 //!
-//! Das Spiel dreht die Innenkamera pro Bild um `Wert × Empfindlichkeit` Grad, solange
-//! `camrotate` gedrückt ist. Wo die Kamera wirklich steht, meldet es über `truck.head.offset`.
-//! Beides zusammen ergibt eine Regelung: vorausberechnete Bahn plus Korrektur der Abweichung.
+//! The game turns the interior camera by `value × sensitivity` degrees per frame while `camrotate` is
+//! pressed. It reports where the camera really is through `truck.head.offset`. Together this makes a
+//! control loop: a precalculated path plus a correction of the deviation.
 
-/// Blickrichtung in Grad. Links und oben sind positiv.
+/// Direction of view in degrees. Left and up are positive.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct View {
     pub yaw: f64,
@@ -17,7 +17,7 @@ impl View {
     }
 }
 
-/// Was im nächsten Bild an das Spiel gehen soll.
+/// What should go to the game in the next frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Output {
     pub rotate: bool,
@@ -28,41 +28,41 @@ pub struct Output {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
-    /// Steht auf dem Display.
+    /// Is on the display.
     AtDisplay,
-    /// Ist wieder dort, wo die Fahrt losging.
+    /// Is back where the move started.
     Home,
-    /// Die Kamera hat nicht reagiert, zum Beispiel weil die Außenansicht an ist.
+    /// The camera did not react, for example because the outside view is on.
     NoResponse,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Settings {
-    /// Dauer einer mittleren Fahrt in Sekunden.
+    /// Duration of a medium move in seconds.
     pub duration: f64,
     pub zoom: bool,
 }
 
-/// `mouse_sensitivity` der SCS-Kameras. Andere Werte lernt die Regelung beim Fahren.
+/// `mouse_sensitivity` of the SCS cameras. The control loop learns other values while moving.
 const USUAL_GAIN: f64 = 0.3;
-/// Anteil der Abweichung, der pro Bild ausgeglichen wird. Bleibt auch dann ruhig, wenn das
-/// Spiel ein oder zwei Bilder später reagiert.
+/// Share of the deviation that is corrected per frame. Stays calm even if the game reacts one or two frames
+/// later.
 const CORRECTION: f64 = 0.2;
-/// Ab hier gilt das Ziel als erreicht (Grad).
+/// From here on the target counts as reached (degrees).
 const CLOSE_ENOUGH: f64 = 0.12;
-/// So lange darf die Kamera auf der Stelle stehen, bevor die Fahrt als beendet gilt.
+/// This is how long the camera may stand still before the move counts as finished.
 const SETTLE_SECONDS: f64 = 0.5;
 const SETTLE_FRAMES: u32 = 20;
 const LONGEST_SETTLE: f64 = 5.0;
-/// Dreht der Fahrer die Kamera so weit (Grad) vom Display weg, ist er nicht mehr dort.
+/// If the driver turns the camera this far (degrees) away from the display, it is no longer there.
 const LOOK_AWAY: f64 = 15.0;
-/// Geradeaus, falls es keinen Blick von vorher gibt.
+/// Straight ahead, in case there is no earlier view.
 const STRAIGHT: [f64; 2] = [0.0, -7.0];
-/// Der Zoom des Spiels dauert 0,2 Sekunden. Er beginnt, wenn die Kamera schon unterwegs ist.
+/// The game's zoom takes 0.2 seconds. It starts when the camera is already moving.
 const ZOOM_FROM: f64 = 0.45;
 const UNDO_FRAMES: u32 = 8;
 
-/// Sanfte Bahn von einem Winkel zum anderen: startet mit dem vorhandenen Schwung, endet im Stand.
+/// Smooth path from one angle to another: starts with the existing momentum, ends at rest.
 #[derive(Clone, Copy, Debug)]
 struct Path {
     c: [f64; 6],
@@ -84,7 +84,7 @@ impl Path {
         self.c.iter().rev().fold(0.0, |sum, c| sum * s + c)
     }
 
-    /// Tempo in Grad pro Sekunde.
+    /// Speed in degrees per second.
     fn speed(&self, t: f64) -> f64 {
         if t >= self.duration {
             return 0.0;
@@ -100,14 +100,14 @@ struct Flight {
     path: [Path; 2],
     time: f64,
     frames: u32,
-    /// Bahnpunkt, an dem die Kamera jetzt sein müsste.
+    /// Point on the path where the camera should be now.
     expected: [f64; 2],
     close: u32,
-    /// Kleinste Abweichung seit dem Ende der Bahn, wann sie auftrat und wie viele Bilder das her ist.
+    /// Smallest deviation since the end of the path, when it occurred and how many frames ago that was.
     best: f64,
     best_time: f64,
     stuck: u32,
-    /// Summe der geschickten Werte, um sie notfalls zurückzunehmen.
+    /// Sum of the values sent, to take them back if necessary.
     sent: [f64; 2],
     start: [f64; 2],
 }
@@ -123,12 +123,12 @@ enum State {
 #[derive(Debug)]
 pub struct Pilot {
     state: State,
-    /// Blick vor der Fahrt, dorthin geht es zurück.
+    /// View before the move, this is where it goes back to.
     home: [f64; 2],
     view: Option<[f64; 2]>,
     last_sent: [f64; 2],
     gain: f64,
-    /// Laufende Summen, aus denen die Empfindlichkeit geschätzt wird.
+    /// Running sums from which the sensitivity is estimated.
     learned: (f64, f64),
 }
 
@@ -154,17 +154,17 @@ impl Pilot {
         matches!(self.state, State::Flying(_) | State::Undo { .. })
     }
 
-    /// Aktueller Blick, falls das Spiel ihn gerade meldet.
+    /// Current view, if the game is reporting it right now.
     pub fn view(&self) -> Option<View> {
         self.view.map(|[yaw, pitch]| View { yaw, pitch })
     }
 
-    /// Vergisst eine laufende Fahrt, etwa nach einem LKW-Wechsel.
+    /// Forgets a move in progress, for example after changing the truck.
     pub fn reset(&mut self) {
         *self = Pilot { gain: self.gain, ..Pilot::default() };
     }
 
-    /// Der jetzige Blick ist der aufs Display. Der nächste Tastendruck führt von hier zurück.
+    /// The current view is the one of the display. The next key press leads back from here.
     pub fn park(&mut self) {
         if let (State::Normal, Some(at)) = (&self.state, self.view) {
             self.home = STRAIGHT;
@@ -172,11 +172,11 @@ impl Pilot {
         }
     }
 
-    /// Taste gedrückt: hin zum Display oder zurück. Während der Fahrt kehrt sie um.
-    /// `false`, wenn das Spiel gerade keine Blickrichtung meldet.
+    /// Key pressed: to the display or back. During a move it turns round. `false` if the game is not
+    /// reporting a direction of view right now.
     pub fn toggle(&mut self, display: View, settings: Settings) -> bool {
         let Some(now) = self.view else { return false };
-        // Beim Umkehren geht es auf der alten Bahn weiter, sonst gäbe es einen Ruck.
+        // When turning round it continues on the old path, otherwise there would be a jerk.
         let (to_display, from, speed) = match &self.state {
             State::Normal => {
                 self.home = now;
@@ -205,7 +205,7 @@ impl Pilot {
         true
     }
 
-    /// Ein Bild weiter. `heading` und `pitch` kommen so vom Spiel (1 = 360 Grad).
+    /// One frame further. `heading` and `pitch` come from the game as they are (1 = 360 degrees).
     pub fn step(&mut self, dt: f64, head: Option<(f64, f64)>, settings: Settings) -> (Output, Option<Outcome>) {
         let dt = dt.clamp(0.0005, 0.1);
         let before = self.view;
@@ -248,7 +248,7 @@ impl Pilot {
             }
             State::Flying(f) => {
                 let Some(now) = self.view else {
-                    // Andere Kamera: nichts mehr anfassen.
+                    // Other camera: do not touch anything any more.
                     self.state = State::Normal;
                     let (o, v) = still(false);
                     return (o, v, Some(Outcome::NoResponse));
@@ -292,20 +292,20 @@ impl Pilot {
         }
     }
 
-    /// Vergleicht, was geschickt wurde, mit dem, was sich gedreht hat.
+    /// Compares what was sent with what has turned.
     fn learn(&mut self, moved: [f64; 2]) {
         if !matches!(self.state, State::Flying(_)) {
             return;
         }
         for (sent, moved) in self.last_sent.into_iter().zip(moved) {
-            // Steht die Kamera am Anschlag oder reagiert sie noch nicht, sagt das nichts aus.
+            // If the camera is at its limit or does not react yet, this says nothing.
             if moved.abs() < 1e-4 {
                 continue;
             }
             self.learned.0 = self.learned.0 * 0.99 - moved * sent;
             self.learned.1 = self.learned.1 * 0.99 + sent * sent;
         }
-        // Erst ab rund einem Grad Bewegung ist die Schätzung brauchbar.
+        // The estimate is only useful after about one degree of movement.
         if self.learned.1 * USUAL_GAIN * USUAL_GAIN > 0.5 {
             let gain = self.learned.0 / self.learned.1;
             if (0.03..=3.0).contains(&gain) {
@@ -316,7 +316,7 @@ impl Pilot {
 }
 
 impl Flight {
-    /// Die Kamera sollte sich längst gedreht haben, hat es aber nicht (oder falsch herum).
+    /// The camera should have turned long ago, but has not (or the wrong way round).
     fn unanswered(&self, now: [f64; 2]) -> bool {
         let wanted = [0, 1].map(|i| self.expected[i] - self.start[i]);
         let length = wanted[0].hypot(wanted[1]);
@@ -332,8 +332,8 @@ fn turn(values: [f64; 2], zoom: bool) -> Output {
     Output { rotate: true, left_right: values[0] as f32, up_down: values[1] as f32, zoom }
 }
 
-/// Die Innenkamera dreht sich weiter als 180 Grad. Nimmt von den möglichen Winkeln den, der zum
-/// letzten passt.
+/// The interior camera turns further than 180 degrees. Takes the one of the possible angles that fits the
+/// last one.
 fn unwrap(yaw: f64, last: f64) -> f64 {
     let base = yaw - 360.0 * (yaw / 360.0).round();
     [base - 360.0, base, base + 360.0]
@@ -350,18 +350,18 @@ mod tests {
 
     const SETTINGS: Settings = Settings { duration: 0.9, zoom: true };
 
-    /// Rechnet die Innenkamera so nach, wie das Spiel 1.62.3.3 es tut.
+    /// Recalculates the interior camera the way the game 1.62.3.3 does it.
     struct Game {
         yaw: f64,
         pitch: f64,
         sensitivity: f64,
-        /// Um so viele Bilder kommen die Eingaben später an.
+        /// The inputs arrive this many frames later.
         late: usize,
         queue: VecDeque<Output>,
         zoom: f64,
         mouse: f64,
         inside: bool,
-        /// Größter Wert, den das Spiel annimmt.
+        /// Largest value that the game accepts.
         most: f64,
     }
 
@@ -428,12 +428,12 @@ mod tests {
                 seen(&mut pilot, &mut game);
                 assert!(pilot.toggle(DISPLAY, SETTINGS));
                 let r = run(&mut pilot, &mut game, fps, 3.0);
-                let what = format!("{fps} Bilder/s, {late} verzögert: {:.2} {:.2}", game.yaw, game.pitch);
+                let what = format!("{fps} frames/s, {late} late: {:.2} {:.2}", game.yaw, game.pitch);
                 assert_eq!(r.outcome, Some(Outcome::AtDisplay), "{what}");
                 assert!((game.yaw + 32.0).abs() < 0.5 && (game.pitch + 18.0).abs() < 0.5, "{what}");
-                assert!(r.seconds < 1.6, "{what} dauert {:.2}", r.seconds);
+                assert!(r.seconds < 1.6, "{what} takes {:.2}", r.seconds);
                 run(&mut pilot, &mut game, fps, 0.3);
-                assert!((game.zoom - 0.5).abs() < 1e-6, "{what} Zoom {}", game.zoom);
+                assert!((game.zoom - 0.5).abs() < 1e-6, "{what} zoom {}", game.zoom);
 
                 assert!(pilot.toggle(DISPLAY, SETTINGS));
                 assert_eq!(run(&mut pilot, &mut game, fps, 3.0).outcome, Some(Outcome::Home));
@@ -451,13 +451,13 @@ mod tests {
             pilot.toggle(DISPLAY, SETTINGS);
             let yaw = run(&mut pilot, &mut game, fps, 3.0).yaw;
             let speed: Vec<f64> = yaw.windows(2).map(|w| (w[1] - w[0]) * fps).collect();
-            // Nie zurück, nie übers Ziel hinaus.
+            // Never back, never beyond the target.
             assert!(speed.iter().all(|s| *s < 0.5), "{speed:?}");
             assert!(yaw.iter().all(|y| *y > -32.3));
-            // Kein Ruck: das Tempo ändert sich pro Bild nur wenig.
+            // No jerk: the speed only changes a little per frame.
             let jerk = speed.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0, f64::max);
             let top = speed.iter().fold(0.0f64, |a, s| a.max(s.abs()));
-            assert!(jerk < top * 12.0 / fps * 1.5, "Ruck {jerk:.1} bei Tempo {top:.1}");
+            assert!(jerk < top * 12.0 / fps * 1.5, "jerk {jerk:.1} at speed {top:.1}");
         }
     }
 
@@ -472,10 +472,10 @@ mod tests {
             assert_eq!(r.outcome, Some(Outcome::AtDisplay), "{sensitivity}");
             assert!((game.yaw + 32.0).abs() < 0.5, "{sensitivity}: {}", game.yaw);
             assert!((pilot.gain - sensitivity).abs() < 0.15 * sensitivity, "{sensitivity}: {}", pilot.gain);
-            // Die zweite Fahrt sitzt von Anfang an.
+            // The second move is right from the start.
             pilot.toggle(DISPLAY, SETTINGS);
             let back = run(&mut pilot, &mut game, 60.0, 3.0);
-            assert!(back.yaw.iter().all(|y| *y < 0.5), "{sensitivity} schießt übers Ziel");
+            assert!(back.yaw.iter().all(|y| *y < 0.5), "{sensitivity} overshoots");
         }
     }
 
@@ -493,7 +493,7 @@ mod tests {
         let all: Vec<f64> = there.into_iter().chain(back.yaw).collect();
         let speed: Vec<f64> = all.windows(2).map(|w| (w[1] - w[0]) * 165.0).collect();
         let jump = speed.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0, f64::max);
-        assert!(jump < 12.0, "Tempo springt um {jump:.1} Grad/s");
+        assert!(jump < 12.0, "the speed jumps by {jump:.1} degrees/s");
     }
 
     #[test]
@@ -513,7 +513,7 @@ mod tests {
         game.inside = false;
         seen(&mut pilot, &mut game);
         pilot.toggle(DISPLAY, SETTINGS);
-        // Die Außenkamera bekommt die Werte trotzdem, am Ende muss die Summe Null sein.
+        // The outside camera gets the values anyway, in the end the sum has to be zero.
         let (mut sum, mut outcome, mut frames) = ([0.0f64; 2], None, 0);
         while outcome.is_none() && frames < 1000 {
             let (o, done) = pilot.step(1.0 / 60.0, Some((0.0, -7.0 / 360.0)), SETTINGS);
@@ -536,7 +536,7 @@ mod tests {
         run(&mut pilot, &mut game, 60.0, 0.3);
         let (output, outcome) = pilot.step(0.016, None, SETTINGS);
         assert_eq!((output, outcome), (Output::default(), Some(Outcome::NoResponse)));
-        assert!(!pilot.toggle(DISPLAY, SETTINGS), "ohne Blickrichtung darf nichts losfahren");
+        assert!(!pilot.toggle(DISPLAY, SETTINGS), "without a direction of view nothing may start");
     }
 
     #[test]
@@ -555,7 +555,7 @@ mod tests {
         for start in [150.0, -125.0] {
             let (mut pilot, mut game) = (Pilot::default(), Game::new(0.0, -7.0));
             seen(&mut pilot, &mut game);
-            // Der Fahrer schaut sich um, das Spiel meldet nur Werte von 0 bis 1.
+            // The driver looks around, the game only reports values from 0 to 1.
             for _ in 0..100 {
                 game.yaw += start / 100.0;
                 seen(&mut pilot, &mut game);
@@ -589,7 +589,7 @@ mod tests {
         seen(&mut pilot, &mut game);
         pilot.toggle(DISPLAY, SETTINGS);
         run(&mut pilot, &mut game, 60.0, 3.0);
-        // Ein Stück nachrücken ist erlaubt.
+        // Adjusting a little is allowed.
         game.yaw += 8.0;
         let head = game.frame(0.016, Output::default());
         assert!(pilot.step(0.016, head, SETTINGS).0.zoom && pilot.at_display());

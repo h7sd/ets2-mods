@@ -1,4 +1,4 @@
-//! Die Teile des offiziellen SCS-SDK, die das Plugin braucht (Version 1.14, MIT-Lizenz).
+//! The parts of the official SCS SDK that the plugin needs (version 1.14, MIT licence).
 
 use std::ffi::{c_char, c_void};
 
@@ -25,12 +25,12 @@ pub const EVENT_PAUSED: u32 = 3;
 pub const EVENT_STARTED: u32 = 4;
 pub const EVENT_CONFIGURATION: u32 = 5;
 
-/// Die Uhren des Spiels wurden neu gestellt.
+/// The game's clocks were reset.
 pub const FRAME_TIMER_RESTART: u32 = 1;
-/// Die Eingabe ist gerade wieder aktiv geworden, das Spiel kennt keine alten Werte mehr.
+/// The input has just become active again, the game no longer knows any old values.
 pub const INPUT_AFTER_ACTIVATION: u32 = 2;
 
-/// Auch dann melden, wenn sich der Wert nicht geändert hat / gerade keiner da ist.
+/// Also report if the value has not changed / if there is none right now.
 pub const CHANNEL_EACH_FRAME: u32 = 1;
 pub const CHANNEL_NO_VALUE: u32 = 2;
 
@@ -39,7 +39,7 @@ pub const TYPE_FLOAT: u32 = 5;
 pub const TYPE_FPLACEMENT: u32 = 10;
 pub const TYPE_STRING: u32 = 12;
 
-/// Eingaben dieses Gerätetyps landen direkt in den gleichnamigen Steuerungen des Spiels.
+/// Inputs of this device type go directly to the game controls of the same name.
 pub const DEVICE_SEMANTICAL: u32 = 2;
 
 pub type LogFn = unsafe extern "system" fn(i32, *const c_char);
@@ -83,9 +83,9 @@ pub struct InputParams {
 #[derive(Clone, Copy)]
 pub struct Placement {
     pub position: [f32; 3],
-    /// 0 bis 1 entspricht 0 bis 360 Grad, nach links gezählt.
+    /// 0 to 1 corresponds to 0 to 360 degrees, counted to the left.
     pub heading: f32,
-    /// 0.25 ist senkrecht nach oben.
+    /// 0.25 is straight up.
     pub pitch: f32,
     pub roll: f32,
 }
@@ -115,7 +115,7 @@ pub struct NamedValue {
     pub value: Value,
 }
 
-/// Zeiten in Mikrosekunden.
+/// Times in microseconds.
 #[repr(C)]
 pub struct FrameStart {
     pub flags: u32,
@@ -128,7 +128,7 @@ pub struct FrameStart {
 #[repr(C)]
 pub struct Configuration {
     pub id: *const c_char,
-    /// Endet mit einem Eintrag ohne Namen.
+    /// Ends with an entry without a name.
     pub attributes: *const NamedValue,
 }
 
@@ -171,7 +171,7 @@ impl InputEvent {
     pub const EMPTY: InputEvent = InputEvent { index: 0, data: InputEventData { _size: [0.0; 6] } };
 }
 
-// Die Größen stehen so im SDK. Stimmt eine nicht, baut das Plugin gar nicht erst.
+// The sizes are the ones from the SDK. If one is wrong, the plugin does not even build.
 const _: () = {
     assert!(size_of::<CommonParams>() == 32);
     assert!(size_of::<TelemetryParams>() == 64);

@@ -1,11 +1,11 @@
-//! Eigener Spurhalteassistent für Euro Truck Simulator 2.
+//! An own lane assistant for Euro Truck Simulator 2.
 
-pub mod archiv;
-pub mod einstellungen;
-pub mod fahrmodell;
-pub mod karte;
+pub mod archive;
+pub mod settings;
+pub mod vehicle;
+pub mod road_map;
 pub mod plugin;
-pub mod regler;
+pub mod controller;
 pub mod sdk;
-pub mod spur;
+pub mod lane;
 pub mod system;

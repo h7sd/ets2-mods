@@ -1,8 +1,8 @@
 [package]
 name = "navi-blick"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
-description = "Kamerafahrt aufs Navi-Display für Euro Truck Simulator 2"
+description = "Moves the camera to the sat nav display in Euro Truck Simulator 2"
 
 [lib]
 name = "navi_blick"
@@ -13,4 +13,4 @@ opt-level = 3
 lto = true
 codegen-units = 1
 strip = true
-# Kein panic = "abort": ein Fehler im Plugin darf das Spiel nicht beenden.
+# No panic = "abort": an error in the plugin must not end the game.

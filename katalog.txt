@@ -1,12 +1,12 @@
-# Liste für den Reiter „Online-Mods“ im ETS2 Save Manager.
-# Wie ein Eintrag aussieht, steht in der README.md.
+# List for the "Online mods" tab of the ETS 2 Manager (katalog = catalogue).
+# README.md explains what an entry looks like.
 
 [navi-blick]
 name = Navi-Blick
-version = 0.1.1
+version = 0.1.2
 art = plugin
 datei = navi_blick.dll
-sha256 = 638ea549e8f781dfbac7cc3d1d0b032ecbabab4213f5445c40ea4d03c2f21ab0
+sha256 = 8452bd413468f01dd77925a0ba8acc3faff6780266b7f6251c9cf58698bec501
 seite = https://github.com/h7sd/ets2-mods/tree/main/navi-blick
 text.de = Taste P fährt die Kamera weich aufs Navi-Display und wieder zurück. Alt+P merkt sich den Blick für jeden LKW. Im echten Spiel noch nicht getestet.
 text.en = The P key moves the camera smoothly to the sat nav display and back. Alt+P remembers the view for each truck. Not yet tested in the real game.
@@ -20,10 +20,10 @@ text.tr = P tuşu kamerayı yumuşakça navigasyon ekranına götürür ve geri 
 
 [spurassistent]
 name = Spurassistent
-version = 0.1.1
+version = 0.1.2
 art = plugin
 datei = spurassistent.dll
-sha256 = 4fc9c87358cbad10f99b26ecbbc8924dfa2fa4081693fe560883340034e81856
+sha256 = a7825f615e53c756f8cb35fe019cfc2e81dfe3f19717cd91ee747207b3b40e6a
 seite = https://github.com/h7sd/ets2-mods/tree/main/spurassistent
 text.de = Hält den LKW in der Spurmitte, F8 schaltet ihn ein und aus. Den Assistenten des Spiels vorher ausschalten. Nicht für TruckersMP. Im echten Spiel noch nicht getestet.
 text.en = Keeps the truck in the middle of the lane, F8 turns it on and off. Turn off the game's own assistant first. Not for TruckersMP. Not yet tested in the real game.

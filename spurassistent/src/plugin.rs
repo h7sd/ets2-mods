@@ -1,12 +1,12 @@
-//! Verbindet den Assistenten mit dem Spiel: Telemetrie hinein, Lenkung hinaus.
+//! Connects the assistant to the game: telemetry in, steering out.
 //!
-//! Das Spiel ruft alles hier vom selben Faden aus auf. Die Karte lädt im Hintergrund.
+//! The game calls everything here from the same thread. The map loads in the background.
 
-use crate::einstellungen::{self, Einstellungen};
-use crate::karte::{laden, Netz, Punkt};
-use crate::regler::{Assistent, Ereignis, Grund, Masse, Messung, Zustand};
+use crate::settings::{self, Settings};
+use crate::road_map::{load_map, RoadNet, Point};
+use crate::controller::{Assistant, Event, Reason, Dims, Measurement, State};
 use crate::sdk::*;
-use crate::system::{self, Lenkradknoepfe, Tastendruck, Ton};
+use crate::system::{self, WheelButtons, KeyPress, Tone};
 use std::f64::consts::TAU;
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::fs::File;
@@ -18,337 +18,337 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock};
 use std::thread::JoinHandle;
 
-/// Platz für jeden Telemetriewert. Vektoren belegen mehrere Plätze hintereinander.
+/// Slot for each telemetry value. Vectors take up several slots in a row.
 #[derive(Clone, Copy)]
 #[repr(usize)]
-enum Platz {
-    Ort = 0, // x, y, z, Richtung
-    Tempo = 4,
-    Drehung = 5, // x, y, z
-    Eingang = 8,
-    Wirksam = 9,
-    RadLinks = 10,
-    RadRechts = 11,
-    Bremse = 12,
-    BlinkerLinks = 13,
-    BlinkerRechts = 14,
-    Warnblinker = 15,
-    Auflieger = 16,
-    Anzahl = 17,
+enum Slot {
+    Pos = 0, // x, y, z, heading
+    Speed = 4,
+    Rotation = 5, // x, y, z
+    InputValue = 8,
+    Effective = 9,
+    WheelLeft = 10,
+    WheelRight = 11,
+    Brake = 12,
+    IndicatorLeft = 13,
+    IndicatorRight = 14,
+    Hazards = 15,
+    Trailer = 16,
+    Count = 17,
 }
 
-static WERTE: [AtomicU64; Platz::Anzahl as usize] = [const { AtomicU64::new(0) }; Platz::Anzahl as usize];
-/// Was als Nächstes ans Spiel geht, schon in dessen Zählweise (positiv heißt rechts)
-static LENKUNG: AtomicU64 = AtomicU64::new(0);
-/// Bilder seit der letzten Berechnung. Bleibt die Telemetrie aus, geht die Lenkung auf null.
-static SEIT_BERECHNUNG: AtomicU32 = AtomicU32::new(0);
-static GESENDET: AtomicBool = AtomicBool::new(false);
-/// Bleibt nach dem ersten Laden im Speicher, auch wenn das Spiel die Plugins neu startet
-static KARTE: OnceLock<Result<Netz, String>> = OnceLock::new();
+static VALUES: [AtomicU64; Slot::Count as usize] = [const { AtomicU64::new(0) }; Slot::Count as usize];
+/// What goes to the game next, already in its convention (positive means right)
+static STEERING: AtomicU64 = AtomicU64::new(0);
+/// Frames since the last calculation. If the telemetry stops, the steering goes to zero.
+static SINCE_UPDATE: AtomicU32 = AtomicU32::new(0);
+static SENT: AtomicBool = AtomicBool::new(false);
+/// Stays in memory after the first loading, even if the game restarts the plugins
+static ROAD_MAP: OnceLock<Result<RoadNet, String>> = OnceLock::new();
 static PLUGIN: Mutex<Option<Plugin>> = Mutex::new(None);
 
-fn wert(p: Platz, versatz: usize) -> f64 {
-    f64::from_bits(WERTE[p as usize + versatz].load(Relaxed))
+fn value(p: Slot, offset: usize) -> f64 {
+    f64::from_bits(VALUES[p as usize + offset].load(Relaxed))
 }
 
-fn setzen(platz: usize, w: f64) {
-    if let Some(p) = WERTE.get(platz) {
+fn put(slot: usize, w: f64) {
+    if let Some(p) = VALUES.get(slot) {
         p.store(if w.is_finite() { w } else { 0.0 }.to_bits(), Relaxed);
     }
 }
 
-struct Protokoll {
-    datei: Option<File>,
-    spiel: Option<LogFn>,
+struct Logger {
+    file: Option<File>,
+    game: Option<LogFn>,
 }
 
-impl Protokoll {
-    fn neu(ordner: &[PathBuf], spiel: Option<LogFn>) -> Self {
-        let datei = ordner.iter().find_map(|o| File::create(o.join("spurassistent.log")).ok());
-        Protokoll { datei, spiel }
+impl Logger {
+    fn new(folder: &[PathBuf], game: Option<LogFn>) -> Self {
+        let file = folder.iter().find_map(|o| File::create(o.join("spurassistent.log")).ok());
+        Logger { file, game }
     }
 
-    fn schreiben(&mut self, art: i32, text: &str) {
-        if let Some(d) = &mut self.datei {
+    fn write_line(&mut self, kind: i32, text: &str) {
+        if let Some(d) = &mut self.file {
             let _ = writeln!(d, "{text}");
         }
-        if let (Some(log), Ok(c)) = (self.spiel, CString::new(format!("[spurassistent] {text}"))) {
-            unsafe { log(art, c.as_ptr()) };
+        if let (Some(log), Ok(c)) = (self.game, CString::new(format!("[spurassistent] {text}"))) {
+            unsafe { log(kind, c.as_ptr()) };
         }
     }
 }
 
 struct Plugin {
-    ein: Einstellungen,
-    log: Protokoll,
-    ordner: Vec<PathBuf>,
-    assistent: Assistent,
-    knoepfe: Option<Lenkradknoepfe>,
-    lader: Option<JoinHandle<()>>,
-    karte_gemeldet: bool,
+    config: Settings,
+    log: Logger,
+    folder: Vec<PathBuf>,
+    assistant: Assistant,
+    buttons: Option<WheelButtons>,
+    loader: Option<JoinHandle<()>>,
+    map_reported: bool,
     pause: bool,
-    zeit: Option<u64>,
+    secs: Option<u64>,
     dt: f64,
-    /// Sekunden Fahrzeit seit dem Start, für die Aufzeichnung
-    uhr: f64,
-    taste: Tastendruck,
-    druecke: u32,
-    masse: Masse,
-    auflieger: f64,
-    fahrt: Option<BufWriter<File>>,
-    naechste_zeile: f64,
-    zuletzt_gelernt: f64,
+    /// Seconds of driving time since the start, for the recording
+    clock: f64,
+    key: KeyPress,
+    presses: u32,
+    dims: Dims,
+    trailer: f64,
+    trip: Option<BufWriter<File>>,
+    next_line: f64,
+    last_learned: f64,
 }
 
 impl Plugin {
-    fn starten(log: Option<LogFn>) -> Self {
-        let ordner: Vec<PathBuf> = system::eigener_ordner().into_iter().chain([std::env::temp_dir()]).collect();
-        let mut log = Protokoll::neu(&ordner, log);
-        log.schreiben(LOG_MESSAGE, concat!("Spurassistent ", env!("CARGO_PKG_VERSION")));
-        let ini = ordner[0].join("spurassistent.ini");
-        let (ein, hinweise) = match std::fs::read(&ini) {
-            Ok(b) => einstellungen::lesen(&String::from_utf8_lossy(&b)),
-            Err(_) => (Einstellungen::default(), vec!["keine spurassistent.ini gefunden, Vorgaben gelten".into()]),
+    fn launch(log: Option<LogFn>) -> Self {
+        let folder: Vec<PathBuf> = system::own_folder().into_iter().chain([std::env::temp_dir()]).collect();
+        let mut log = Logger::new(&folder, log);
+        log.write_line(LOG_MESSAGE, concat!("Spurassistent ", env!("CARGO_PKG_VERSION")));
+        let ini = folder[0].join("spurassistent.ini");
+        let (config, hints) = match std::fs::read(&ini) {
+            Ok(b) => settings::read_in(&String::from_utf8_lossy(&b)),
+            Err(_) => (Settings::default(), vec!["no spurassistent.ini found, using the defaults".into()]),
         };
-        for h in hinweise {
-            log.schreiben(LOG_WARNING, &h);
+        for h in hints {
+            log.write_line(LOG_WARNING, &h);
         }
-        let lader = KARTE.get().is_none().then(|| {
+        let loader = ROAD_MAP.get().is_none().then(|| {
             std::thread::spawn(|| {
-                let netz = catch_unwind(|| {
-                    let ordner = system::spielordner().ok_or("Spielordner nicht gefunden")?;
-                    let spiel = crate::archiv::Spiel::oeffnen(&ordner).map_err(|e| format!("{}: {e}", ordner.display()))?;
-                    laden(&spiel, 2)
+                let net = catch_unwind(|| {
+                    let folder = system::game_folder().ok_or("game folder not found")?;
+                    let game = crate::archive::Game::open(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+                    load_map(&game, 2)
                 });
-                let _ = KARTE.set(netz.unwrap_or_else(|_| Err("Fehler beim Lesen der Karte".into())));
+                let _ = ROAD_MAP.set(net.unwrap_or_else(|_| Err("error while reading the map".into())));
             })
         });
-        let knoepfe =
-            (ein.lenkradknopf > 0 || ein.knoepfe_melden).then(|| Lenkradknoepfe::beobachten(ein.lenkradknopf));
+        let buttons =
+            (config.wheel_button > 0 || config.report_buttons).then(|| WheelButtons::observe(config.wheel_button));
         Plugin {
-            assistent: Assistent::neu(ein.regler.clone()),
-            knoepfe,
-            lader,
-            ordner,
+            assistant: Assistant::new(config.controller.clone()),
+            buttons,
+            loader,
+            folder,
             log,
-            ein,
-            karte_gemeldet: false,
+            config,
+            map_reported: false,
             pause: true,
-            zeit: None,
+            secs: None,
             dt: 0.0,
-            uhr: 0.0,
-            taste: Tastendruck::neu(),
-            druecke: 0,
-            masse: Masse::default(),
-            auflieger: 0.0,
-            fahrt: None,
-            naechste_zeile: 0.0,
-            zuletzt_gelernt: 0.0,
+            clock: 0.0,
+            key: KeyPress::new(),
+            presses: 0,
+            dims: Dims::default(),
+            trailer: 0.0,
+            trip: None,
+            next_line: 0.0,
+            last_learned: 0.0,
         }
     }
 
-    fn ton(&self, t: Ton) {
-        system::spielen(t, self.ein.lautstaerke);
+    fn tone(&self, t: Tone) {
+        system::play(t, self.config.volume);
     }
 
-    fn melden(&mut self, e: Ereignis) {
-        let (kmh, uhr) = (wert(Platz::Tempo, 0) * 3.6, self.uhr);
-        let stelle = format!("bei {:.0}/{:.0}, {kmh:.0} km/h", wert(Platz::Ort, 0), wert(Platz::Ort, 2));
-        let (text, ton) = match e {
-            Ereignis::Eingeschaltet => ("eingeschaltet".into(), Some(Ton::An)),
-            Ereignis::Ausgeschaltet(Grund::Taste) => ("ausgeschaltet".into(), Some(Ton::Aus)),
-            Ereignis::Ausgeschaltet(g) => (format!("ausgeschaltet: {}", g.text()), Some(Ton::Abgabe)),
-            Ereignis::Uebernommen => ("lenkt".into(), Some(Ton::Vorwarnung)),
-            // Wer selbst eingreift, weiß Bescheid und braucht keinen Alarm
-            Ereignis::Abgegeben(g @ (Grund::Lenken | Grund::Bremse | Grund::Blinker)) => {
-                (format!("gibt ab: {}", g.text()), Some(Ton::Aus))
+    fn announce(&mut self, e: Event) {
+        let (kmh, clock) = (value(Slot::Speed, 0) * 3.6, self.clock);
+        let place = format!("at {:.0}/{:.0}, {kmh:.0} km/h", value(Slot::Pos, 0), value(Slot::Pos, 2));
+        let (text, tone) = match e {
+            Event::SwitchedOn => ("switched on".into(), Some(Tone::On)),
+            Event::SwitchedOff(Reason::Key) => ("switched off".into(), Some(Tone::Off)),
+            Event::SwitchedOff(g) => (format!("switched off: {}", g.text()), Some(Tone::HandOver)),
+            Event::TookOver => ("steering".into(), Some(Tone::EarlyWarning)),
+            // If you intervene yourself, you know it and need no alarm
+            Event::HandedOver(g @ (Reason::Steer | Reason::Brake | Reason::Indicator)) => {
+                (format!("hands over: {}", g.text()), Some(Tone::Off))
             }
-            Ereignis::Abgegeben(g @ Grund::Pause) => (format!("gibt ab: {}", g.text()), None),
-            Ereignis::Abgegeben(g) => (format!("gibt ab: {}", g.text()), Some(Ton::Abgabe)),
-            Ereignis::Vorwarnung(g) => (format!("gibt gleich ab: {}", g.text()), Some(Ton::Vorwarnung)),
-            Ereignis::ZuSchnell => ("zu schnell für die nächste Kurve".into(), Some(Ton::Vorwarnung)),
+            Event::HandedOver(g @ Reason::Pause) => (format!("hands over: {}", g.text()), None),
+            Event::HandedOver(g) => (format!("hands over: {}", g.text()), Some(Tone::HandOver)),
+            Event::EarlyWarning(g) => (format!("about to hand over: {}", g.text()), Some(Tone::EarlyWarning)),
+            Event::TooFast => ("too fast for the next bend".into(), Some(Tone::EarlyWarning)),
         };
-        self.log.schreiben(LOG_MESSAGE, &format!("{uhr:8.1} s  {text}  ({stelle})"));
-        if let Some(t) = ton {
-            self.ton(t);
+        self.log.write_line(LOG_MESSAGE, &format!("{clock:8.1} s  {text}  ({place})"));
+        if let Some(t) = tone {
+            self.tone(t);
         }
     }
 
-    fn anhalten(&mut self, grund: Grund) {
-        LENKUNG.store(0, Relaxed);
-        if let Some(e) = self.assistent.anhalten(grund) {
-            self.melden(e);
+    fn halt_all(&mut self, reason: Reason) {
+        STEERING.store(0, Relaxed);
+        if let Some(e) = self.assistant.halt_all(reason) {
+            self.announce(e);
         }
     }
 
-    fn umgeschaltet(&mut self) -> bool {
-        let frisch = self.ein.taste.is_some_and(|t| self.taste.frisch(&t));
-        let mut knopf = false;
-        let mut gemeldet = None;
-        if let Some(k) = &self.knoepfe {
-            let d = k.druecke.load(Relaxed);
-            knopf = d != self.druecke;
-            self.druecke = d;
-            let nr = k.letzter.swap(0, Relaxed);
-            gemeldet = (self.ein.knoepfe_melden && nr > 0).then_some(nr);
+    fn toggled(&mut self) -> bool {
+        let fresh = self.config.key.is_some_and(|t| self.key.fresh(&t));
+        let mut button = false;
+        let mut reported = None;
+        if let Some(k) = &self.buttons {
+            let d = k.presses.load(Relaxed);
+            button = d != self.presses;
+            self.presses = d;
+            let nr = k.latest.swap(0, Relaxed);
+            reported = (self.config.report_buttons && nr > 0).then_some(nr);
         }
-        if let Some(nr) = gemeldet {
-            self.log.schreiben(LOG_MESSAGE, &format!("Lenkradknopf {nr} gedrückt"));
+        if let Some(nr) = reported {
+            self.log.write_line(LOG_MESSAGE, &format!("steering wheel button {nr} pressed"));
         }
-        frisch || knopf
+        fresh || button
     }
 
-    /// Einmal je Bild, nachdem alle Telemetriewerte da sind
-    fn bild(&mut self) {
-        if !self.karte_gemeldet {
-            if let Some(k) = KARTE.get() {
-                self.karte_gemeldet = true;
+    /// Once per frame, after all telemetry values have arrived
+    fn frame(&mut self) {
+        if !self.map_reported {
+            if let Some(k) = ROAD_MAP.get() {
+                self.map_reported = true;
                 match k {
                     Ok(n) => {
-                        self.log.schreiben(LOG_MESSAGE, &format!("Karte gelesen: {}", n.bericht));
-                        if self.ein.gleich_an && self.assistent.zustand() == Zustand::Aus {
-                            let e = self.assistent.umschalten();
-                            self.melden(e);
+                        self.log.write_line(LOG_MESSAGE, &format!("map read: {}", n.report));
+                        if self.config.on_at_start && self.assistant.state() == State::Off {
+                            let e = self.assistant.toggle();
+                            self.announce(e);
                         }
                     }
-                    Err(e) => self.log.schreiben(LOG_ERROR, &format!("Karte nicht lesbar, Assistent bleibt aus: {e}")),
+                    Err(e) => self.log.write_line(LOG_ERROR, &format!("cannot read the map, the assistant stays off: {e}")),
                 }
             }
         }
-        if self.umgeschaltet() {
-            match KARTE.get() {
+        if self.toggled() {
+            match ROAD_MAP.get() {
                 Some(Ok(_)) => {
-                    let e = self.assistent.umschalten();
-                    self.melden(e);
+                    let e = self.assistant.toggle();
+                    self.announce(e);
                 }
                 _ => {
-                    self.log.schreiben(LOG_WARNING, "Karte ist noch nicht bereit");
-                    self.ton(Ton::Abgabe);
+                    self.log.write_line(LOG_WARNING, "the map is not ready yet");
+                    self.tone(Tone::HandOver);
                 }
             }
         }
-        let Some(Ok(netz)) = KARTE.get() else { return };
-        // Manchmal zeichnet das Spiel ein Bild, ohne dass Zeit vergangen ist
+        let Some(Ok(net)) = ROAD_MAP.get() else { return };
+        // Sometimes the game draws a frame without any time having passed
         if self.pause || self.dt <= 0.0 {
             return;
         }
         let dt = std::mem::take(&mut self.dt);
-        self.uhr += dt;
-        self.masse.auflieger = if wert(Platz::Auflieger, 0) > 0.5 { self.auflieger } else { 0.0 };
-        self.assistent.masse = self.masse;
-        let blinker = [Platz::BlinkerLinks, Platz::BlinkerRechts, Platz::Warnblinker].iter().any(|&p| wert(p, 0) > 0.5);
-        let m = Messung {
+        self.clock += dt;
+        self.dims.trailer = if value(Slot::Trailer, 0) > 0.5 { self.trailer } else { 0.0 };
+        self.assistant.dims = self.dims;
+        let indicator = [Slot::IndicatorLeft, Slot::IndicatorRight, Slot::Hazards].iter().any(|&p| value(p, 0) > 0.5);
+        let m = Measurement {
             dt,
-            ort: Punkt { x: wert(Platz::Ort, 0), y: wert(Platz::Ort, 1), z: wert(Platz::Ort, 2) },
-            richtung: crate::karte::norm(wert(Platz::Ort, 3) * TAU),
-            tempo: wert(Platz::Tempo, 0),
-            gierrate: wert(Platz::Drehung, 1) * TAU,
-            lenkung_eingang: wert(Platz::Eingang, 0),
-            lenkung_wirksam: wert(Platz::Wirksam, 0),
-            radwinkel: (wert(Platz::RadLinks, 0) + wert(Platz::RadRechts, 0)) * 0.5 * TAU,
-            bremse: wert(Platz::Bremse, 0),
-            blinker,
+            pos: Point { x: value(Slot::Pos, 0), y: value(Slot::Pos, 1), z: value(Slot::Pos, 2) },
+            heading: crate::road_map::norm(value(Slot::Pos, 3) * TAU),
+            speed: value(Slot::Speed, 0),
+            yaw_rate: value(Slot::Rotation, 1) * TAU,
+            steering_input: value(Slot::InputValue, 0),
+            steering_effective: value(Slot::Effective, 0),
+            wheel_angle: (value(Slot::WheelLeft, 0) + value(Slot::WheelRight, 0)) * 0.5 * TAU,
+            brake: value(Slot::Brake, 0),
+            indicator,
         };
-        let aus = self.assistent.schritt(&m, netz);
-        // Telemetrie zählt links positiv, der Lenkeingang des Spiels rechts
-        LENKUNG.store((-aus.lenkung).to_bits(), Relaxed);
-        SEIT_BERECHNUNG.store(0, Relaxed);
-        if let Some(e) = aus.ereignis {
-            self.melden(e);
+        let out = self.assistant.step(&m, net);
+        // The telemetry counts left as positive, the steering input of the game counts right
+        STEERING.store((-out.steering).to_bits(), Relaxed);
+        SINCE_UPDATE.store(0, Relaxed);
+        if let Some(e) = out.event {
+            self.announce(e);
         }
-        if self.uhr - self.zuletzt_gelernt > 120.0 && aus.zustand == Zustand::Lenkt {
-            self.zuletzt_gelernt = self.uhr;
-            let (k, u) = self.assistent.gelernt();
-            self.log.schreiben(LOG_MESSAGE, &format!("{:8.1} s  gelernt: Einschlag {k:.3}, Untersteuern {u:.5}", self.uhr));
+        if self.clock - self.last_learned > 120.0 && out.state == State::Steers {
+            self.last_learned = self.clock;
+            let (k, u) = self.assistant.learned();
+            self.log.write_line(LOG_MESSAGE, &format!("{:8.1} s  learned: steer ratio {k:.3}, understeer {u:.5}", self.clock));
         }
-        if self.ein.aufzeichnung && self.uhr >= self.naechste_zeile {
-            self.naechste_zeile = self.uhr + 0.1;
-            self.aufzeichnen(&m, &aus);
+        if self.config.recording && self.clock >= self.next_line {
+            self.next_line = self.clock + 0.1;
+            self.record(&m, &out);
         }
     }
 
-    fn aufzeichnen(&mut self, m: &Messung, aus: &crate::regler::Ausgabe) {
-        if self.fahrt.is_none() {
-            let datei = self.ordner.iter().find_map(|o| File::create(o.join("spurassistent_fahrt.csv")).ok());
-            let Some(mut d) = datei.map(BufWriter::new) else {
-                self.ein.aufzeichnung = false;
+    fn record(&mut self, m: &Measurement, out: &crate::controller::Output) {
+        if self.trip.is_none() {
+            let file = self.folder.iter().find_map(|o| File::create(o.join("spurassistent_trip.csv")).ok());
+            let Some(mut d) = file.map(BufWriter::new) else {
+                self.config.recording = false;
                 return;
             };
-            let _ = writeln!(d, "zeit_s,x,y,z,richtung,kmh,gierrate,eingang,wirksam,radwinkel,bremse,blinker,zustand,gesendet,person,links_m,rest_m,einschlag,untersteuern");
-            self.fahrt = Some(d);
+            let _ = writeln!(d, "time_s,x,y,z,heading,kmh,yaw_rate,input,effective,wheel_angle,brake,indicator,state,sent,person,left_m,rest_m,steer_ratio,understeer");
+            self.trip = Some(d);
         }
-        let (k, u) = self.assistent.gelernt();
-        let l = aus.lage.unwrap_or_default();
-        if let Some(d) = &mut self.fahrt {
+        let (k, u) = self.assistant.learned();
+        let l = out.position.unwrap_or_default();
+        if let Some(d) = &mut self.trip {
             let _ = writeln!(
                 d,
                 "{:.2},{:.2},{:.2},{:.2},{:.4},{:.1},{:.4},{:.4},{:.4},{:.4},{:.2},{},{:?},{:.4},{:.4},{:.3},{:.0},{:.3},{:.5}",
-                self.uhr, m.ort.x, m.ort.y, m.ort.z, m.richtung, m.tempo * 3.6, m.gierrate, m.lenkung_eingang,
-                m.lenkung_wirksam, m.radwinkel, m.bremse, m.blinker as u8, aus.zustand, aus.lenkung,
-                self.assistent.person(), l.links, l.rest, k, u
+                self.clock, m.pos.x, m.pos.y, m.pos.z, m.heading, m.speed * 3.6, m.yaw_rate, m.steering_input,
+                m.steering_effective, m.wheel_angle, m.brake, m.indicator as u8, out.state, out.steering,
+                self.assistant.person(), l.left, l.rest, k, u
             );
         }
     }
 
-    /// Maße von LKW und Auflieger, kommen beim Laden und bei jedem Wechsel
-    fn konfiguration(&mut self, id: &str, merkmale: &[(String, u32, Wert)]) {
+    /// Dimensions of truck and trailer, they arrive on loading and with every change
+    fn configuration(&mut self, id: &str, attributes: &[(String, u32, Value)]) {
         let bool_ = |name: &str, i: u32| {
-            merkmale.iter().any(|m| m.0 == name && m.1 == i && m.2.art == BOOL && unsafe { m.2.inhalt.bool_ } != 0)
+            attributes.iter().any(|m| m.0 == name && m.1 == i && m.2.kind == BOOL && unsafe { m.2.content.bool_ } != 0)
         };
-        // z zeigt im Fahrzeug nach hinten
-        let z = |m: &(String, u32, Wert)| (m.2.art == FVECTOR).then(|| unsafe { m.2.inhalt.fvector }[2] as f64);
-        let raeder: Vec<(u32, f64)> =
-            merkmale.iter().filter(|m| m.0 == "wheel.position").filter_map(|m| Some((m.1, z(m)?))).collect();
-        let mittel = |v: &[f64]| (!v.is_empty()).then(|| v.iter().sum::<f64>() / v.len() as f64);
+        // in the vehicle z points to the rear
+        let z = |m: &(String, u32, Value)| (m.2.kind == FVECTOR).then(|| unsafe { m.2.content.fvector }[2] as f64);
+        let wheels: Vec<(u32, f64)> =
+            attributes.iter().filter(|m| m.0 == "wheel.position").filter_map(|m| Some((m.1, z(m)?))).collect();
+        let mean = |v: &[f64]| (!v.is_empty()).then(|| v.iter().sum::<f64>() / v.len() as f64);
         if id == "truck" {
-            let (gelenkt, starr): (Vec<(u32, f64)>, Vec<(u32, f64)>) =
-                raeder.iter().copied().partition(|r| bool_("wheel.steerable", r.0));
-            let starr: Vec<f64> = starr.iter().map(|r| r.1).collect();
-            let Some(hinten) = mittel(&starr) else { return };
-            // Mitgelenkte Hinterachsen zählen nicht zur Vorderachse
-            let vorn: Vec<f64> = gelenkt.iter().map(|r| r.1).filter(|&z| z < hinten).collect();
-            let Some(vorn) = mittel(&vorn) else { return };
-            self.masse = Masse { vorderachse: -vorn, hinterachse: -hinten, auflieger: 0.0 };
-            self.anhalten(Grund::Versetzt);
-            let text = format!("LKW: Radstand {:.2} m, Hinterachse {:.2} m hinter dem Ursprung", hinten - vorn, hinten);
-            self.log.schreiben(LOG_MESSAGE, &text);
+            let (steered, rigid): (Vec<(u32, f64)>, Vec<(u32, f64)>) =
+                wheels.iter().copied().partition(|r| bool_("wheel.steerable", r.0));
+            let rigid: Vec<f64> = rigid.iter().map(|r| r.1).collect();
+            let Some(rear) = mean(&rigid) else { return };
+            // Steered rear axles do not count as front axle
+            let front: Vec<f64> = steered.iter().map(|r| r.1).filter(|&z| z < rear).collect();
+            let Some(front) = mean(&front) else { return };
+            self.dims = Dims { front_axle: -front, rear_axle: -rear, trailer: 0.0 };
+            self.halt_all(Reason::Relocated);
+            let text = format!("truck: wheelbase {:.2} m, rear axle {:.2} m behind the origin", rear - front, rear);
+            self.log.write_line(LOG_MESSAGE, &text);
         } else if id == "trailer.0" || id == "trailer" {
-            let haken = merkmale.iter().find(|m| m.0 == "hook.position").and_then(z);
-            let achsen = mittel(&raeder.iter().map(|r| r.1).collect::<Vec<_>>());
-            let neu = match (haken, achsen) {
+            let hook = attributes.iter().find(|m| m.0 == "hook.position").and_then(z);
+            let axles = mean(&wheels.iter().map(|r| r.1).collect::<Vec<_>>());
+            let new = match (hook, axles) {
                 (Some(h), Some(a)) => (a - h).clamp(0.0, 14.0),
                 _ => 0.0,
             };
-            if (neu - self.auflieger).abs() > 0.01 {
-                self.auflieger = neu;
-                self.log.schreiben(LOG_MESSAGE, &format!("Auflieger: {neu:.1} m vom Zapfen bis zu den Achsen"));
+            if (new - self.trailer).abs() > 0.01 {
+                self.trailer = new;
+                self.log.write_line(LOG_MESSAGE, &format!("trailer: {new:.1} m from the kingpin to the axles"));
             }
         }
     }
 
-    fn beenden(mut self) {
-        LENKUNG.store(0, Relaxed);
-        // Beide Fäden müssen fertig sein, bevor das Spiel die DLL entlädt
-        if let Some(l) = self.lader.take() {
+    fn finish(mut self) {
+        STEERING.store(0, Relaxed);
+        // Both threads have to be finished before the game unloads the DLL
+        if let Some(l) = self.loader.take() {
             let _ = l.join();
         }
-        self.knoepfe = None;
+        self.buttons = None;
         system::stille();
-        self.log.schreiben(LOG_MESSAGE, "beendet");
+        self.log.write_line(LOG_MESSAGE, "finished");
     }
 }
 
-/// Ein Fehler im Plugin schaltet nur den Assistenten ab und nie das Spiel
-fn geschuetzt<R>(ersatz: R, f: impl FnOnce() -> R) -> R {
+/// An error in the plugin only switches off the assistant and never the game
+fn guarded<R>(substitute: R, f: impl FnOnce() -> R) -> R {
     catch_unwind(AssertUnwindSafe(f)).unwrap_or_else(|_| {
-        LENKUNG.store(0, Relaxed);
-        ersatz
+        STEERING.store(0, Relaxed);
+        substitute
     })
 }
 
-fn mit_plugin(f: impl FnOnce(&mut Plugin)) {
-    geschuetzt((), || {
-        // Nach einem Fehler bleibt das Schloss vergiftet und das Plugin damit aus
+fn with_plugin(f: impl FnOnce(&mut Plugin)) {
+    guarded((), || {
+        // After an error the lock stays poisoned and so the plugin stays off
         if let Ok(mut p) = PLUGIN.try_lock() {
             if let Some(p) = p.as_mut() {
                 f(p);
@@ -365,52 +365,52 @@ unsafe fn text<'a>(p: *const c_char) -> &'a str {
     }
 }
 
-unsafe extern "system" fn kanal(_: *const c_char, _: u32, w: *const Wert, kontext: *mut c_void) {
+unsafe extern "system" fn channel(_: *const c_char, _: u32, w: *const Value, context: *mut c_void) {
     let Some(w) = w.as_ref() else { return };
-    let platz = kontext as usize;
-    match w.art {
-        BOOL => setzen(platz, (w.inhalt.bool_ != 0) as u8 as f64),
-        FLOAT => setzen(platz, w.inhalt.float as f64),
-        FVECTOR => (0..3).for_each(|i| setzen(platz + i, w.inhalt.fvector[i] as f64)),
+    let slot = context as usize;
+    match w.kind {
+        BOOL => put(slot, (w.content.bool_ != 0) as u8 as f64),
+        FLOAT => put(slot, w.content.float as f64),
+        FVECTOR => (0..3).for_each(|i| put(slot + i, w.content.fvector[i] as f64)),
         DPLACEMENT => {
-            let d = w.inhalt.dplacement;
-            (0..3).for_each(|i| setzen(platz + i, d.ort[i]));
-            setzen(platz + 3, d.lage[0] as f64);
+            let d = w.content.dplacement;
+            (0..3).for_each(|i| put(slot + i, d.pos[i]));
+            put(slot + 3, d.position[0] as f64);
         }
         _ => {}
     }
 }
 
-unsafe extern "system" fn ereignis(art: u32, info: *const c_void, _: *mut c_void) {
-    mit_plugin(|p| match art {
-        EREIGNIS_FRAME_START => {
+unsafe extern "system" fn event(kind: u32, info: *const c_void, _: *mut c_void) {
+    with_plugin(|p| match kind {
+        EVENT_FRAME_START => {
             if let Some(f) = (info as *const FrameStart).as_ref() {
-                let jetzt = f.simulations_zeit_ohne_pause;
-                if let Some(alt) = p.zeit.replace(jetzt) {
-                    p.dt += jetzt.saturating_sub(alt) as f64 * 1e-6;
-                    // Nach einem langen Hänger nicht so tun, als wäre normal gefahren worden
+                let now = f.simulation_time_without_pause;
+                if let Some(alt) = p.secs.replace(now) {
+                    p.dt += now.saturating_sub(alt) as f64 * 1e-6;
+                    // After a long hang, do not pretend that driving went on normally
                     if p.dt > 0.5 {
                         p.dt = 0.0;
-                        p.anhalten(Grund::Versetzt);
+                        p.halt_all(Reason::Relocated);
                     }
                 }
             }
         }
-        EREIGNIS_FRAME_END => p.bild(),
-        EREIGNIS_PAUSE => {
+        EVENT_FRAME_END => p.frame(),
+        EVENT_PAUSED => {
             p.pause = true;
-            p.anhalten(Grund::Pause);
+            p.halt_all(Reason::Pause);
         }
-        EREIGNIS_WEITER => p.pause = false,
-        EREIGNIS_KONFIGURATION => {
-            if let Some(k) = (info as *const Konfiguration).as_ref() {
-                let mut merkmale = Vec::new();
-                let mut m = k.merkmale;
-                while !m.is_null() && !(*m).name.is_null() && merkmale.len() < 4096 {
-                    merkmale.push((text((*m).name).to_string(), (*m).index, (*m).wert));
+        EVENT_STARTED => p.pause = false,
+        EVENT_CONFIGURATION => {
+            if let Some(k) = (info as *const Configuration).as_ref() {
+                let mut attributes = Vec::new();
+                let mut m = k.attributes;
+                while !m.is_null() && !(*m).name.is_null() && attributes.len() < 4096 {
+                    attributes.push((text((*m).name).to_string(), (*m).index, (*m).value));
                     m = m.add(1);
                 }
-                p.konfiguration(text(k.id), &merkmale);
+                p.configuration(text(k.id), &attributes);
             }
         }
         _ => {}
@@ -418,46 +418,46 @@ unsafe extern "system" fn ereignis(art: u32, info: *const c_void, _: *mut c_void
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn scs_telemetry_init(version: u32, start: *const TelemetrieStart) -> Ergebnis {
-    geschuetzt(GENERIC_ERROR, || {
-        let Some(s) = start.as_ref().filter(|_| matches!(version, TELEMETRIE_1_00 | TELEMETRIE_1_01)) else {
+pub unsafe extern "system" fn scs_telemetry_init(version: u32, start: *const TelemetryInit) -> ResultCode {
+    guarded(GENERIC_ERROR, || {
+        let Some(s) = start.as_ref().filter(|_| matches!(version, TELEMETRY_1_00 | TELEMETRY_1_01)) else {
             return UNSUPPORTED;
         };
-        if text(s.gemeinsam.spiel_id) != "eut2" {
-            return UNSUPPORTED; // die Karte passt nur zu Euro Truck Simulator 2
+        if text(s.common.game_id) != "eut2" {
+            return UNSUPPORTED; // the map only fits Euro Truck Simulator 2
         }
-        let mut plugin = Plugin::starten(s.gemeinsam.log);
-        let mut fehlt = Vec::new();
+        let mut plugin = Plugin::launch(s.common.log);
+        let mut missing = Vec::new();
         for e in
-            [EREIGNIS_FRAME_START, EREIGNIS_FRAME_END, EREIGNIS_PAUSE, EREIGNIS_WEITER, EREIGNIS_KONFIGURATION]
+            [EVENT_FRAME_START, EVENT_FRAME_END, EVENT_PAUSED, EVENT_STARTED, EVENT_CONFIGURATION]
         {
-            if (s.ereignis_an)(e, ereignis, null_mut()) != OK {
-                fehlt.push(format!("Ereignis {e}"));
+            if (s.event_on)(e, event, null_mut()) != OK {
+                missing.push(format!("event {e}"));
             }
         }
-        let kanaele: [(&CStr, u32, u32, Platz, bool); 12] = [
-            (c"truck.world.placement", NIL, DPLACEMENT, Platz::Ort, true),
-            (c"truck.speed", NIL, FLOAT, Platz::Tempo, true),
-            (c"truck.local.velocity.angular", NIL, FVECTOR, Platz::Drehung, true),
-            (c"truck.input.steering", NIL, FLOAT, Platz::Eingang, true),
-            (c"truck.effective.steering", NIL, FLOAT, Platz::Wirksam, true),
-            (c"truck.wheel.steering", 0, FLOAT, Platz::RadLinks, true),
-            (c"truck.wheel.steering", 1, FLOAT, Platz::RadRechts, true),
-            (c"truck.input.brake", NIL, FLOAT, Platz::Bremse, true),
-            (c"truck.lblinker", NIL, BOOL, Platz::BlinkerLinks, true),
-            (c"truck.rblinker", NIL, BOOL, Platz::BlinkerRechts, true),
-            (c"truck.hazard.warning", NIL, BOOL, Platz::Warnblinker, false),
-            (c"trailer.connected", NIL, BOOL, Platz::Auflieger, false),
+        let channels: [(&CStr, u32, u32, Slot, bool); 12] = [
+            (c"truck.world.placement", NIL, DPLACEMENT, Slot::Pos, true),
+            (c"truck.speed", NIL, FLOAT, Slot::Speed, true),
+            (c"truck.local.velocity.angular", NIL, FVECTOR, Slot::Rotation, true),
+            (c"truck.input.steering", NIL, FLOAT, Slot::InputValue, true),
+            (c"truck.effective.steering", NIL, FLOAT, Slot::Effective, true),
+            (c"truck.wheel.steering", 0, FLOAT, Slot::WheelLeft, true),
+            (c"truck.wheel.steering", 1, FLOAT, Slot::WheelRight, true),
+            (c"truck.input.brake", NIL, FLOAT, Slot::Brake, true),
+            (c"truck.lblinker", NIL, BOOL, Slot::IndicatorLeft, true),
+            (c"truck.rblinker", NIL, BOOL, Slot::IndicatorRight, true),
+            (c"truck.hazard.warning", NIL, BOOL, Slot::Hazards, false),
+            (c"trailer.connected", NIL, BOOL, Slot::Trailer, false),
         ];
-        for (name, index, art, platz, wichtig) in kanaele {
-            let r = (s.kanal_an)(name.as_ptr(), index, art, 0, kanal, platz as usize as *mut c_void);
-            if r != OK && wichtig {
-                fehlt.push(format!("{} ({r})", name.to_string_lossy()));
+        for (name, index, kind, slot, required) in channels {
+            let r = (s.channel_on)(name.as_ptr(), index, kind, 0, channel, slot as usize as *mut c_void);
+            if r != OK && required {
+                missing.push(format!("{} ({r})", name.to_string_lossy()));
             }
         }
-        if !fehlt.is_empty() {
-            plugin.log.schreiben(LOG_ERROR, &format!("Das Spiel liefert nicht alle Werte, Plugin bleibt aus: {}", fehlt.join(", ")));
-            plugin.beenden();
+        if !missing.is_empty() {
+            plugin.log.write_line(LOG_ERROR, &format!("the game does not provide all values, the plugin stays off: {}", missing.join(", ")));
+            plugin.finish();
             return GENERIC_ERROR;
         }
         match PLUGIN.lock() {
@@ -470,55 +470,55 @@ pub unsafe extern "system" fn scs_telemetry_init(version: u32, start: *const Tel
 
 #[no_mangle]
 pub unsafe extern "system" fn scs_telemetry_shutdown() {
-    geschuetzt((), || {
-        // Auch nach einem Fehler sauber beenden, damit kein Faden in der entladenen DLL weiterläuft
+    guarded((), || {
+        // Shut down cleanly even after an error, so that no thread keeps running in the unloaded DLL
         let p = PLUGIN.lock().unwrap_or_else(|e| e.into_inner()).take();
         if let Some(p) = p {
-            p.beenden();
+            p.finish();
         }
     });
 }
 
-unsafe extern "system" fn eingabe(aus: *mut EingabeEreignis, merker: u32, _: *mut c_void) -> Ergebnis {
-    if merker & ERSTER_IM_BILD != 0 {
-        GESENDET.store(false, Relaxed);
-        if SEIT_BERECHNUNG.fetch_add(1, Relaxed) > 20 {
-            LENKUNG.store(0, Relaxed);
-            SEIT_BERECHNUNG.store(21, Relaxed);
+unsafe extern "system" fn input(out: *mut InputEvent, flags: u32, _: *mut c_void) -> ResultCode {
+    if flags & FIRST_IN_FRAME != 0 {
+        SENT.store(false, Relaxed);
+        if SINCE_UPDATE.fetch_add(1, Relaxed) > 20 {
+            STEERING.store(0, Relaxed);
+            SINCE_UPDATE.store(21, Relaxed);
         }
     }
-    let Some(aus) = aus.as_mut() else { return NOT_FOUND };
-    if GESENDET.swap(true, Relaxed) {
+    let Some(out) = out.as_mut() else { return NOT_FOUND };
+    if SENT.swap(true, Relaxed) {
         return NOT_FOUND;
     }
-    aus.eingang = 0;
-    aus.inhalt.float = (f64::from_bits(LENKUNG.load(Relaxed)) as f32).clamp(-1.0, 1.0);
+    out.input_value = 0;
+    out.content.float = (f64::from_bits(STEERING.load(Relaxed)) as f32).clamp(-1.0, 1.0);
     OK
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn scs_input_init(version: u32, start: *const EingabeStart) -> Ergebnis {
-    geschuetzt(GENERIC_ERROR, || {
-        let Some(s) = start.as_ref().filter(|_| version == EINGABE_1_00) else { return UNSUPPORTED };
-        if text(s.gemeinsam.spiel_id) != "eut2" {
+pub unsafe extern "system" fn scs_input_init(version: u32, start: *const InputInit) -> ResultCode {
+    guarded(GENERIC_ERROR, || {
+        let Some(s) = start.as_ref().filter(|_| version == INPUT_1_00) else { return UNSUPPORTED };
+        if text(s.common.game_id) != "eut2" {
             return UNSUPPORTED;
         }
-        let eingang = Eingang { name: c"steering".as_ptr(), anzeige: c"Lenkung".as_ptr(), art: FLOAT, _fuell: 0 };
-        let geraet = Geraet {
+        let input_value = InputValue { name: c"steering".as_ptr(), display_name: c"Steering".as_ptr(), kind: FLOAT, _fill: 0 };
+        let device = Device {
             name: c"spurassistent".as_ptr(),
-            anzeige: c"Spurassistent".as_ptr(),
-            art: GERAET_SEMANTISCH,
-            anzahl: 1,
-            eingaenge: &eingang,
-            kontext: null_mut(),
-            aktiv: None,
-            ereignis: eingabe,
+            display_name: c"Spurassistent".as_ptr(),
+            kind: DEVICE_SEMANTICAL,
+            count: 1,
+            inputs: &input_value,
+            context: null_mut(),
+            active: None,
+            event: input,
         };
-        (s.geraet_an)(&geraet)
+        (s.device_on)(&device)
     })
 }
 
 #[no_mangle]
 pub extern "system" fn scs_input_shutdown() {
-    LENKUNG.store(0, Relaxed);
+    STEERING.store(0, Relaxed);
 }

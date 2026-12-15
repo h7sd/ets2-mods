@@ -1,10 +1,10 @@
-//! Probefahrt ohne Spiel: lädt die fertige DLL und verhält sich ihr gegenüber wie ETS2.
+//! Test drive without the game: loads the finished DLL and behaves towards it like ETS2.
 //!
-//! Aufruf: `cargo run --release --example probefahrt -- <navi_blick.dll> <leerer Ordner>`
+//! Usage: `cargo run --release --example test_drive -- <navi_blick.dll> <empty folder>`
 //!
-//! Die Kamera und die Übergabe der Eingaben sind so nachgebaut, wie Version 1.62.3.3 sie rechnet.
-//! Tastendrücke, Fensterabfrage und Ton werden nur für diese DLL umgebogen: Es wird nichts an
-//! Windows geschickt und nichts außerhalb des angegebenen Ordners verändert.
+//! The camera and the way inputs are passed on are rebuilt the way version 1.62.3.3 calculates them. Key
+//! presses, the window query and sound are redirected for this DLL only: nothing is sent to Windows and
+//! nothing outside the given folder is changed.
 
 use navi_blick::sdk::{self, *};
 use std::ffi::{c_char, c_void, CStr, CString};
@@ -23,7 +23,7 @@ extern "system" {
     fn VirtualProtect(address: *mut c_void, size: usize, protection: u32, old: *mut u32) -> i32;
 }
 
-// --- Nachgemachte Windows-Funktionen ---------------------------------------------------------
+// --- Fake Windows functions -----------------------------------------------------------------
 
 static KEYS: Mutex<Vec<i32>> = Mutex::new(vec![]);
 static IN_FRONT: AtomicBool = AtomicBool::new(true);
@@ -41,7 +41,7 @@ unsafe extern "system" fn fake_beep(_: u32) -> i32 {
     1
 }
 
-/// Ersetzt eine Funktion, die die DLL aus Windows holt, nur in deren eigener Tabelle.
+/// Replaces a function that the DLL gets from Windows, only in the DLL's own table.
 unsafe fn redirect(module: *mut u8, function: &str, to: *const c_void) {
     let u32_at = |offset: usize| module.add(offset).cast::<u32>().read_unaligned() as usize;
     let pe = u32_at(0x3C);
@@ -65,10 +65,10 @@ unsafe fn redirect(module: *mut u8, function: &str, to: *const c_void) {
         }
         import += 20;
     }
-    panic!("{function} wird von der DLL nicht benutzt");
+    panic!("the DLL does not use {function}");
 }
 
-// --- Die Seite des Spiels --------------------------------------------------------------------
+// --- The game's side ------------------------------------------------------------------------
 
 struct Device {
     event: InputEventFn,
@@ -82,8 +82,8 @@ static DEVICE: Mutex<Option<Device>> = Mutex::new(None);
 static LINES: Mutex<Vec<String>> = Mutex::new(vec![]);
 
 unsafe extern "system" fn game_log(_: i32, text: *const c_char) {
-    let text = CStr::from_ptr(text).to_str().expect("Protokoll muss UTF-8 sein").to_string();
-    println!("      Spielprotokoll: {text}");
+    let text = CStr::from_ptr(text).to_str().expect("the log has to be UTF-8").to_string();
+    println!("      game log: {text}");
     LINES.lock().unwrap().push(text);
 }
 unsafe extern "system" fn register_event(event: u32, callback: EventFn, _: Context) -> i32 {
@@ -125,8 +125,8 @@ unsafe extern "system" fn register_device(device: *const InputDevice) -> i32 {
     OK
 }
 
-/// Reihenfolge, in der das Spiel ein Bild abarbeitet. Welche es wirklich ist, weiß ich nicht,
-/// deshalb muss das Plugin mit allen zurechtkommen.
+/// Order in which the game works through a frame. I do not know which one it really is, so the plugin has
+/// to cope with all of them.
 #[derive(Clone, Copy, Debug)]
 enum Order {
     InputCameraTelemetry,
@@ -142,10 +142,10 @@ struct Game {
     pitch: f64,
     zoom: f64,
     inside: bool,
-    /// Letzter Stand jeder Eingabe. Er bleibt stehen, bis das Plugin etwas Neues schickt.
+    /// Last state of every input. It stays until the plugin sends something new.
     values: [f32; 4],
     activated: bool,
-    /// Summe aller Drehungen, auch solcher, die in der Außenansicht ankommen.
+    /// Sum of all rotations, including those that arrive in the outside view.
     sum: [f64; 2],
     turned: u32,
 }
@@ -154,7 +154,7 @@ impl Game {
     unsafe fn poll_input(&mut self) {
         let device = DEVICE.lock().unwrap();
         let d = device.as_ref().unwrap();
-        // Nach jeder Änderung fragt das Spiel mit dem Zeichen „erstes im Bild“ von vorn.
+        // After every change the game asks from the start again, with the flag "first in frame".
         for _ in 0..100 {
             let mut flags = if std::mem::replace(&mut self.activated, true) { 1 } else { 3 };
             let changed = loop {
@@ -163,7 +163,7 @@ impl Game {
                 match (d.event)(&mut event, flags, null_mut()) {
                     NOT_FOUND => return,
                     OK => {}
-                    e => panic!("Das Spiel würde das Plugin jetzt trennen: {e}"),
+                    e => panic!("the game would disconnect the plugin now: {e}"),
                 }
                 flags = 0;
                 let i = event.index as usize;
@@ -176,7 +176,7 @@ impl Game {
             };
             assert!(changed);
         }
-        panic!("Das Plugin hört nicht auf, Eingaben zu schicken");
+        panic!("the plugin does not stop sending inputs");
     }
 
     fn camera(&mut self) {
@@ -241,14 +241,14 @@ impl Game {
         }
     }
 
-    /// Drückt eine Tastenkombination 80 Millisekunden lang.
+    /// Presses a key combination for 80 milliseconds.
     fn press(&mut self, keys: &[i32]) {
         self.hold(keys);
         KEYS.lock().unwrap().clear();
         self.seconds(0.02);
     }
 
-    /// Ab jetzt sind genau diese Tasten unten.
+    /// From now on exactly these keys are down.
     fn hold(&mut self, keys: &[i32]) {
         *KEYS.lock().unwrap() = keys.to_vec();
         self.seconds(0.08);
@@ -262,15 +262,15 @@ impl Game {
     #[track_caller]
     fn expect(&self, yaw: f64, pitch: f64, zoomed: bool, what: &str) {
         let off = (self.yaw - yaw).hypot(self.pitch - pitch);
-        assert!(off < 0.3, "{what}: {:.2}/{:.2} statt {yaw}/{pitch}", self.yaw, self.pitch);
-        assert_eq!(self.zoom, if zoomed { 0.5 } else { 1.0 }, "{what}: Zoom");
-        assert_eq!(self.values[..3], [0.0; 3], "{what}: Die Maus muss frei sein");
+        assert!(off < 0.3, "{what}: {:.2}/{:.2} instead of {yaw}/{pitch}", self.yaw, self.pitch);
+        assert_eq!(self.zoom, if zoomed { 0.5 } else { 1.0 }, "{what}: zoom");
+        assert_eq!(self.values[..3], [0.0; 3], "{what}: the mouse has to be free");
     }
 }
 
 unsafe fn call(event: u32, info: *const c_void) {
     let callback = EVENTS.lock().unwrap()[event as usize];
-    callback.unwrap_or_else(|| panic!("Ereignis {event} ist nicht angemeldet"))(event, info, null_mut());
+    callback.unwrap_or_else(|| panic!("event {event} is not registered"))(event, info, null_mut());
 }
 
 fn send_truck(id: &str) {
@@ -281,7 +281,7 @@ fn send_truck(id: &str) {
     };
     let mut end = text(c"", null_mut());
     end.name = null_mut();
-    let attributes = [text(c"brand_id", c"egal".as_ptr()), text(c"id", id.as_ptr()), end];
+    let attributes = [text(c"brand_id", c"any".as_ptr()), text(c"id", id.as_ptr()), end];
     for (name, list) in [(c"job", &attributes[2..]), (c"truck", &attributes[..])] {
         let info = Configuration { id: name.as_ptr(), attributes: list.as_ptr() };
         unsafe { call(EVENT_CONFIGURATION, (&info as *const Configuration).cast()) };
@@ -295,7 +295,7 @@ struct Plugin {
 impl Plugin {
     unsafe fn function<T: Copy>(&self, name: &CStr) -> T {
         let f = GetProcAddress(self.module, name.as_ptr());
-        assert!(!f.is_null(), "{name:?} fehlt in der DLL");
+        assert!(!f.is_null(), "{name:?} is missing in the DLL");
         std::mem::transmute_copy(&f)
     }
 
@@ -303,7 +303,7 @@ impl Plugin {
         unsafe {
             let name: Vec<u16> = dll.as_os_str().encode_wide().chain([0]).collect();
             let module = LoadLibraryW(name.as_ptr());
-            assert!(!module.is_null(), "Windows lädt die DLL nicht: {}", std::io::Error::last_os_error());
+            assert!(!module.is_null(), "Windows does not load the DLL: {}", std::io::Error::last_os_error());
             redirect(module, "GetAsyncKeyState", fake_key as *const c_void);
             redirect(module, "GetWindowThreadProcessId", fake_process as *const c_void);
             redirect(module, "MessageBeep", fake_beep as *const c_void);
@@ -325,7 +325,7 @@ impl Plugin {
         unsafe {
             let telemetry_init: unsafe extern "system" fn(u32, *const TelemetryParams) -> i32 = self.function(c"scs_telemetry_init");
             let input_init: unsafe extern "system" fn(u32, *const InputParams) -> i32 = self.function(c"scs_input_init");
-            // Das Spiel fängt mit der neuesten Fassung an und geht dann zurück.
+            // The game starts with the newest version and then goes back.
             assert_eq!(telemetry_init(0x1_0002, &telemetry), UNSUPPORTED);
             assert_eq!(input_init(0x1_0001, &input), UNSUPPORTED);
             assert_eq!(telemetry_init(TELEMETRY_1_01, std::ptr::null()), INVALID_PARAMETER);
@@ -352,7 +352,7 @@ const ALT: i32 = 0x12;
 const WINDOWS: i32 = 0x5B;
 
 fn drive(plugin: &Plugin, ini: &Path, order: Order, fps: f64) {
-    println!("\n== {order:?}, {fps} Bilder pro Sekunde");
+    println!("\n== {order:?}, {fps} frames per second");
     std::fs::write(ini, navi_blick::config::DEFAULT_TEXT).unwrap();
     LINES.lock().unwrap().clear();
     BEEPS.store(0, Relaxed);
@@ -366,109 +366,109 @@ fn drive(plugin: &Plugin, ini: &Path, order: Order, fps: f64) {
 
     g.press(&[P]);
     g.seconds(1.0);
-    assert_eq!(g.turned, 0, "Im Menü darf nichts passieren");
+    assert_eq!(g.turned, 0, "nothing may happen in the menu");
     unsafe { call(EVENT_STARTED, null_mut()) };
     g.seconds(0.2);
 
-    // Hin und zurück ohne eigenen Blick.
+    // There and back without a saved view.
     g.press(&[P]);
     g.seconds(1.8);
-    g.expect(-33.0, -20.0, true, "hin zum üblichen Platz");
-    assert!(logged("noch kein Blick gespeichert"));
+    g.expect(-33.0, -20.0, true, "to the usual place");
+    assert!(logged("No view saved for"));
     let before = g.turned;
     g.seconds(1.0);
-    assert_eq!(g.turned, before, "Am Display bleibt die Kamera in Ruhe");
+    assert_eq!(g.turned, before, "the camera stays calm at the display");
 
-    // Mit der Maus nachrücken und speichern.
+    // Adjust with the mouse and save.
     g.look(-28.4, -15.2);
     g.press(&[ALT, P]);
-    g.expect(-28.4, -15.2, true, "nach dem Speichern");
-    assert!(std::fs::read_to_string(ini).unwrap().contains("[scania.s_2016]\r\nseite = -28.40\r\nhoehe = -15.20"));
+    g.expect(-28.4, -15.2, true, "after saving");
+    assert!(std::fs::read_to_string(ini).unwrap().contains("[scania.s_2016]\r\nside = -28.40\r\nheight = -15.20"));
     assert_eq!(BEEPS.load(Relaxed), 1);
     g.press(&[P]);
     g.seconds(1.8);
-    g.expect(3.0, -8.0, false, "zurück auf die Straße");
+    g.expect(3.0, -8.0, false, "back to the road");
     g.press(&[P]);
     g.seconds(1.8);
-    g.expect(-28.4, -15.2, true, "hin zum eigenen Blick");
+    g.expect(-28.4, -15.2, true, "to the own view");
     g.press(&[P]);
     g.seconds(1.8);
-    g.expect(3.0, -8.0, false, "wieder zurück");
+    g.expect(3.0, -8.0, false, "back again");
 
-    // Umkehren mitten in der Fahrt.
+    // Turn round in the middle of the move.
     g.press(&[P]);
     g.seconds(0.2);
     assert!(g.values[0] != 0.0);
     g.press(&[P]);
     g.seconds(1.8);
-    g.expect(3.0, -8.0, false, "umgekehrt");
+    g.expect(3.0, -8.0, false, "turned round");
 
-    // Pause mitten in der Fahrt: sofort Ruhe, danach geht es weiter.
+    // Pause in the middle of the move: still at once, after that it continues.
     g.press(&[P]);
     g.seconds(0.2);
     unsafe { call(EVENT_PAUSED, null_mut()) };
     g.seconds(0.1);
     let before = g.turned;
     g.seconds(1.0);
-    assert_eq!(g.turned, before, "Pause");
+    assert_eq!(g.turned, before, "pause");
     unsafe { call(EVENT_STARTED, null_mut()) };
     g.seconds(1.8);
-    g.expect(-28.4, -15.2, true, "nach der Pause angekommen");
+    g.expect(-28.4, -15.2, true, "arrived after the pause");
     g.press(&[P]);
     g.seconds(1.8);
 
-    // Bleiben die Bilder aus, darf der letzte Wert nicht weiterdrehen.
+    // If no more frames arrive, the last value must not keep turning.
     g.press(&[P]);
     g.seconds(0.2);
     std::thread::sleep(Duration::from_millis(350));
     unsafe { g.poll_input() };
-    assert_eq!(g.values, [0.0; 4], "Hänger");
+    assert_eq!(g.values, [0.0; 4], "hang");
     g.seconds(1.8);
-    g.expect(-28.4, -15.2, true, "nach dem Hänger angekommen");
+    g.expect(-28.4, -15.2, true, "arrived after the hang");
     g.press(&[P]);
     g.seconds(1.8);
 
-    // Außenansicht: Das Plugin merkt es und nimmt die Drehung zurück.
+    // Outside view: the plugin notices it and takes the rotation back.
     g.inside = false;
     g.sum = [0.0; 2];
     g.press(&[P]);
     g.seconds(1.8);
-    assert!(g.sum[0].abs() < 0.05 && g.sum[1].abs() < 0.05, "Außenkamera verdreht um {:?}", g.sum);
-    g.expect(3.0, -8.0, false, "Außenansicht");
-    assert!(logged("nur in der Innenansicht"));
+    assert!(g.sum[0].abs() < 0.05 && g.sum[1].abs() < 0.05, "outside camera turned by {:?}", g.sum);
+    g.expect(3.0, -8.0, false, "outside view");
+    assert!(logged("only works in the interior view"));
     g.inside = true;
 
-    // Ein anderer LKW hat seinen eigenen Blick.
+    // Another truck has its own view.
     send_truck("vehicle.volvo.fh_2024");
     g.look(-40.0, -25.0);
     g.press(&[ALT, P]);
     g.press(&[P]);
     g.seconds(1.8);
-    g.expect(0.0, -7.0, false, "nach dem Speichern geradeaus");
+    g.expect(0.0, -7.0, false, "straight ahead after saving");
     send_truck("vehicle.scania.s_2016");
     g.seconds(0.1);
     g.press(&[P]);
     g.seconds(1.8);
-    g.expect(-28.4, -15.2, true, "erster LKW behält seinen Blick");
+    g.expect(-28.4, -15.2, true, "the first truck keeps its view");
     g.press(&[P]);
     g.seconds(1.8);
 
-    // Mit anderen Zusatztasten gehört das P einem anderen Programm. CabPlay pausiert mit Strg+Alt+P.
+    // With other modifier keys the P belongs to another program. CabPlay pauses with Ctrl+Alt+P.
     let (before, beeps, saved) = (g.turned, BEEPS.load(Relaxed), std::fs::read(ini).unwrap());
     for others in [&[CTRL, ALT][..], &[CTRL], &[SHIFT], &[SHIFT, ALT], &[WINDOWS]] {
         g.press(&[others, &[P]].concat());
-        // Die Zusatztasten gehen zuerst hoch, das P bleibt noch kurz unten.
+        // The modifier keys go up first, the P stays down for a moment.
         g.hold(others);
         g.hold(&[others, &[P]].concat());
         g.hold(&[P]);
         g.press(&[]);
         g.seconds(0.3);
-        assert_eq!(g.turned, before, "{others:?} und P bewegt die Kamera");
-        assert_eq!(BEEPS.load(Relaxed), beeps, "{others:?} und P speichert");
+        assert_eq!(g.turned, before, "{others:?} and P moves the camera");
+        assert_eq!(BEEPS.load(Relaxed), beeps, "{others:?} and P saves");
     }
-    assert!(std::fs::read(ini).unwrap() == saved, "Der gespeicherte Blick muss bleiben");
+    assert!(std::fs::read(ini).unwrap() == saved, "the saved view has to stay");
 
-    // Auch nach Alt+P darf das übrige P keine Fahrt auslösen.
+    // After Alt+P the remaining P must not start a move either.
     g.press(&[P]);
     g.seconds(1.8);
     g.hold(&[ALT]);
@@ -476,47 +476,47 @@ fn drive(plugin: &Plugin, ini: &Path, order: Order, fps: f64) {
     g.hold(&[P]);
     g.press(&[]);
     g.seconds(0.3);
-    assert_eq!(BEEPS.load(Relaxed), beeps + 1, "Alt+P speichert");
-    g.expect(-28.4, -15.2, true, "Alt zuerst losgelassen");
+    assert_eq!(BEEPS.load(Relaxed), beeps + 1, "Alt+P saves");
+    g.expect(-28.4, -15.2, true, "Alt released first");
     g.press(&[P]);
     g.seconds(1.8);
-    g.expect(0.0, -7.0, false, "danach zurück auf die Straße");
+    g.expect(0.0, -7.0, false, "then back to the road");
 
-    // Ein anderes Fenster ist vorne.
+    // Another window is in front.
     IN_FRONT.store(false, Relaxed);
     let before = g.turned;
     g.press(&[P]);
     g.seconds(0.5);
-    assert_eq!(g.turned, before, "Tippen in anderen Programmen");
+    assert_eq!(g.turned, before, "typing in other programs");
     g.hold(&[P]);
     IN_FRONT.store(true, Relaxed);
     g.hold(&[P]);
     g.press(&[]);
     g.seconds(0.3);
-    assert_eq!(g.turned, before, "Das P kam noch aus dem anderen Programm");
+    assert_eq!(g.turned, before, "the P still came from the other program");
 
-    // Andere Taste, im laufenden Spiel eingestellt.
-    let text = std::fs::read_to_string(ini).unwrap().replace("taste = P", "taste = F8").replace("zoom = ja", "zoom = nein");
+    // Another key, set while the game is running.
+    let text = std::fs::read_to_string(ini).unwrap().replace("key = P", "key = F8").replace("zoom = yes", "zoom = no");
     std::fs::write(ini, text).unwrap();
     std::thread::sleep(Duration::from_millis(1100));
     g.seconds(0.1);
     g.press(&[P]);
     g.seconds(0.5);
-    assert_eq!(g.turned, before, "die alte Taste gilt nicht mehr");
+    assert_eq!(g.turned, before, "the old key no longer applies");
     g.press(&[0x77]);
     g.seconds(1.8);
-    g.expect(-28.4, -15.2, false, "neue Taste, ohne Zoom");
+    g.expect(-28.4, -15.2, false, "new key, without zoom");
     plugin.shutdown();
 }
 
 fn main() {
     let args: Vec<PathBuf> = std::env::args_os().skip(1).map(Into::into).collect();
-    let [source, folder] = &args[..] else { panic!("Aufruf: probefahrt <navi_blick.dll> <leerer Ordner>") };
+    let [source, folder] = &args[..] else { panic!("usage: test_drive <navi_blick.dll> <empty folder>") };
     std::fs::create_dir_all(folder).unwrap();
     let folder = std::path::absolute(folder).unwrap();
     let (dll, ini) = (folder.join("navi_blick.dll"), folder.join(navi_blick::config::FILE_NAME));
     std::fs::copy(source, &dll).unwrap();
-    // Die Datei neben der DLL hat Vorrang. So bleibt der echte Ordner des Spiels unberührt.
+    // The file next to the DLL takes precedence. This way the game's real folder stays untouched.
     std::fs::write(&ini, "").unwrap();
 
     let plugin = Plugin::load(&dll);
@@ -526,10 +526,10 @@ fn main() {
         }
     }
 
-    println!("\n== Anderes Spiel");
+    println!("\n== Another game");
     assert_eq!(plugin.init(c"ats"), (sdk::UNSUPPORTED, sdk::UNSUPPORTED));
     plugin.shutdown();
     unsafe { assert!(FreeLibrary(plugin.module) != 0) };
-    std::fs::remove_file(&dll).expect("Die DLL muss nach dem Entladen frei sein");
-    println!("\nAlles bestanden.");
+    std::fs::remove_file(&dll).expect("the DLL has to be free after unloading");
+    println!("\nAll passed.");
 }

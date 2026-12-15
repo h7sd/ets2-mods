@@ -1,37 +1,37 @@
 # Realistic Start & Clutch Physics
 
-Version 0.1.0-alpha für ETS2 1.62. Die Motoren haben bei niedriger Drehzahl weniger Drehmoment. Beim
-Anfahren kommt es dadurch mehr auf Gang und Gas an.
+Version 0.1.0-alpha for ETS2 1.62. The engines have less torque at low revs. That makes gear and throttle
+matter more when pulling away.
 
-**Testversion:** Laut der Anleitung im Paket sind Laden und Fahrverhalten noch zu prüfen.
+**Test version:** according to the guide in the package, loading and driving behaviour still have to be
+checked.
 
-## Einbauen
+## Installing
 
-Im [ETS2 Save Manager](https://github.com/h7sd/ets2-save-manager) im Reiter „Online-Mods“ auf
-„Installieren“ klicken und den Mod danach im Reiter „Mods“ einschalten. Oder
-[die Datei](https://github.com/h7sd/ets2-mods/releases/download/mods/Realistic_Start_Physics_0.1.0_alpha.scs)
-herunterladen und nach `Dokumente\Euro Truck Simulator 2\mod` legen.
+In the [ETS 2 Manager](https://github.com/h7sd/ets2-manager), click "Install" in the "Online mods" tab and
+then switch the mod on in the "Mods" tab. Or download
+[the file](https://github.com/h7sd/ets2-mods/releases/download/mods/Realistic_Start_Physics_0.1.0_alpha.scs)
+and put it into `Documents\Euro Truck Simulator 2\mod`.
 
-## Was sich ändert
+## What changes
 
-43 Motoren dieser LKW:
+43 engines of these trucks:
 
-| LKW | Motoren |
+| Truck | Engines |
 | --- | --- |
 | DAF XF | 4 |
 | MAN TGX (Classic) | 7 |
-| Mercedes Actros (alter Actros) | 9 |
+| Mercedes Actros (old Actros) | 9 |
 | Scania S 2016 | 15 |
 | Volvo FH16 (Classic) | 8 |
 
-Höchstes Drehmoment, Drehzahlgrenzen, Motorbremse, Getriebe und Sounds bleiben wie im Spiel. Andere
-LKW ändert der Mod nicht.
+Maximum torque, rev limits, engine brake, transmissions and sounds stay as in the game. The mod does not
+change any other trucks.
 
-## Gut zu wissen
+## Good to know
 
-- Mods, die dieselben Motoren ändern, vertragen sich nicht damit. Es gilt der, der in der Liste weiter
-  oben steht.
-- Mit Automatik kann der LKW anders anfahren als gewohnt.
-- Convoy und TruckersMP sind nicht getestet.
+- Mods that change the same engines do not work together with it. The one further up in the list applies.
+- With an automatic transmission the truck may pull away differently than you are used to.
+- Convoy and TruckersMP have not been tested.
 
-Mehr dazu steht im Paket unter `documentation`. Die ursprünglichen Motordaten stammen von SCS Software.
+There is more about it in the package under `documentation`. The original engine data is by SCS Software.

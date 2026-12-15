@@ -1,37 +1,37 @@
-//! Testet den Assistenten ohne Spiel: ein nachgebildeter LKW mit Auflieger fährt
-//! auf den echten Straßen aus den Kartendateien.
+//! Tests the assistant without the game: a simulated truck with trailer drives on the real roads from the
+//! map files.
 //!
-//! Aufruf: simulation <Spielordner> <Ausgabeordner> [Zahl der Zufallsfahrten]
+//! Usage: simulation <game folder> <output folder> [number of random trips]
 
-use spurassistent::archiv::Spiel;
-use spurassistent::fahrmodell::{Fahrt, Lkw, Zufall, DT};
-use spurassistent::karte::{laden, norm, Netz, Punkt, SpurNr};
-use spurassistent::regler::{Assistent, Einstellungen, Ereignis, Grund, Zustand};
-use spurassistent::spur::{Pfad, PfadEnde};
+use spurassistent::archive::Game;
+use spurassistent::vehicle::{Drive, Truck, Rng, DT};
+use spurassistent::road_map::{load_map, norm, RoadNet, Point, LaneNr};
+use spurassistent::controller::{Assistant, Settings, Event, Reason, State};
+use spurassistent::lane::{Route, RouteEnd};
 use std::collections::{BTreeMap, VecDeque};
 use std::fmt::Write as _;
 use std::path::Path;
 use std::time::Instant;
 
-const FUEHLBAR: f64 = 2.0 / 450.0;
+const NOTICEABLE: f64 = 2.0 / 450.0;
 
-/// Abstand eines Punkts zur echten, ungeglätteten Spurmitte aus der Karte, links positiv
-fn abweichung(netz: &Netz, nr: SpurNr, p: &Punkt) -> Option<f64> {
-    let b = netz.bogen(nr);
-    let (t, d) = b.naechster(p);
+/// Distance of a point to the real, unsmoothed lane centre from the map, left is positive
+fn deviation(net: &RoadNet, nr: LaneNr, p: &Point) -> Option<f64> {
+    let b = net.bend(nr);
+    let (t, d) = b.nearest(p);
     if t <= 0.0 || t >= 1.0 {
         return None;
     }
-    let (q, w) = b.bei(t);
-    let links = -(p.x - q.x) * w.cos() + (p.z - q.z) * w.sin();
-    Some(d.copysign(links))
+    let (q, w) = b.point_at(t);
+    let left = -(p.x - q.x) * w.cos() + (p.z - q.z) * w.sin();
+    Some(d.copysign(left))
 }
 
 #[derive(Default, Clone)]
-struct Werte(Vec<f64>);
+struct Samples(Vec<f64>);
 
-impl Werte {
-    fn anteil(&mut self, p: f64) -> f64 {
+impl Samples {
+    fn share(&mut self, p: f64) -> f64 {
         if self.0.is_empty() {
             return f64::NAN;
         }
@@ -40,443 +40,447 @@ impl Werte {
     }
 }
 
-struct Ergebnis {
-    meter: f64,
-    mitte: Werte,
-    heck: Werte,
-    querruck: Werte,
-    /// Nulldurchgänge der Lenkbewegung je Minute, Maß für Pendeln
-    pendeln: f64,
-    ende: Option<Grund>,
-    vorwarnung: f64,
-    verlauf: String,
+struct ResultCode {
+    metres: f64,
+    middle: Samples,
+    tail: Samples,
+    lateral_jerk: Samples,
+    /// Zero crossings of the steering movement per minute, a measure of oscillation
+    oscillation: f64,
+    end: Option<Reason>,
+    early_warning: f64,
+    course: String,
 }
 
-/// Was im echten Spiel anders sein könnte als gedacht
+/// What could be different in the real game than expected
 #[derive(Clone, Copy, PartialEq)]
-enum Stoerung {
-    Keine,
-    /// Die Kraftrückmeldung dreht das losgelassene Lenkrad um diesen Anteil mit
-    LenkradWandert(f64),
-    /// Das Spiel meldet in der Lenkeingabe nur das Lenkrad, nicht den Assistenten
-    AnteilNichtGemeldet,
-    /// Das Spiel liest die Eingabe unregelmäßig, im Mittel nur bei diesem Anteil der Telemetriebilder.
-    /// Laut SDK kommt die Telemetrie je Rechenschritt der Physik, die Eingabe wird je gezeichnetem Bild gelesen.
-    Takt(f64),
-    /// Das Spiel übernimmt die Lenkung des Assistenten gar nicht
-    LenkungIgnoriert,
+enum Disturbance {
+    Nothing,
+    /// The force feedback turns the released steering wheel along by this share
+    WheelDrifts(f64),
+    /// In the steering input the game only reports the steering wheel, not the assistant
+    ShareNotReported,
+    /// The game reads the input irregularly, on average only in this share of the telemetry frames.
+    /// According to the SDK the telemetry comes with every physics step, the input is read with every drawn
+    /// frame.
+    ReadRate(f64),
+    /// The game does not accept the steering of the assistant at all
+    SteeringIgnored,
 }
 
 struct Plan {
-    stoerung: Stoerung,
+    disturbance: Disturbance,
     dt: f64,
-    lkw: Lkw,
-    ein: Einstellungen,
-    hoechst: f64,
-    quer_grenze: f64,
-    versatz: f64,
-    schraeg: f64,
-    weite: f64,
-    protokoll: bool,
-    laut: bool,
+    truck: Truck,
+    config: Settings,
+    highest: f64,
+    lateral_limit: f64,
+    offset: f64,
+    oblique: f64,
+    reach: f64,
+    logger: bool,
+    loud: bool,
 }
 
 impl Plan {
-    fn neu(hoechst_kmh: f64, weite: f64) -> Self {
+    fn new(highest_kmh: f64, reach: f64) -> Self {
         Plan {
-            stoerung: Stoerung::Keine,
+            disturbance: Disturbance::Nothing,
             dt: DT,
-            lkw: Lkw::normal(),
-            ein: Einstellungen::default(),
-            hoechst: hoechst_kmh / 3.6,
-            quer_grenze: 2.0,
-            versatz: 0.0,
-            schraeg: 0.0,
-            weite,
-            protokoll: false,
-            laut: false,
+            truck: Truck::normal(),
+            config: Settings::default(),
+            highest: highest_kmh / 3.6,
+            lateral_limit: 2.0,
+            offset: 0.0,
+            oblique: 0.0,
+            reach,
+            logger: false,
+            loud: false,
         }
     }
 }
 
-/// Fährt ab der Mitte der angegebenen Spur los, bis der Assistent abgibt oder die Strecke geschafft ist.
-fn fahren(netz: &Netz, start: SpurNr, ab: f64, plan: &Plan, z: &mut Zufall) -> Option<Ergebnis> {
-    let (p, w) = netz.bogen(start).bei(ab);
-    let (vorab, k0) = {
-        let mut q = Pfad::beginnen(netz, &p, w)?;
-        q.verlaengern(netz, &p, 150.0);
-        let s = q.lage(&p).s;
-        (q.staerkste_kruemmung(s, s + 60.0), q.kruemmung(s))
+/// Starts in the middle of the given lane and drives until the assistant hands over or the route is
+/// completed.
+fn drive(net: &RoadNet, start: LaneNr, ab: f64, plan: &Plan, z: &mut Rng) -> Option<ResultCode> {
+    let (p, w) = net.bend(start).point_at(ab);
+    let (in_advance, k0) = {
+        let mut q = Route::begin(net, &p, w)?;
+        q.lengthen(net, &p, 150.0);
+        let s = q.position(&p).s;
+        (q.strongest_curvature(s, s + 60.0), q.curvature(s))
     };
-    let v0 = plan.hoechst.min((plan.quer_grenze / vorab.max(1e-5)).sqrt()).max(7.0);
-    let quer = Punkt { x: p.x - w.cos() * plan.versatz, y: p.y, z: p.z + w.sin() * plan.versatz };
-    let mut f = Fahrt::neu(plan.lkw, quer, norm(w + plan.schraeg), v0);
+    let v0 = plan.highest.min((plan.lateral_limit / in_advance.max(1e-5)).sqrt()).max(7.0);
+    let lateral = Point { x: p.x - w.cos() * plan.offset, y: p.y, z: p.z + w.sin() * plan.offset };
+    let mut f = Drive::new(plan.truck, lateral, norm(w + plan.oblique), v0);
     let dt = plan.dt;
     f.dt = dt;
-    let mut a = Assistent::neu(plan.ein.clone());
-    a.masse = plan.lkw.masse;
-    a.umschalten();
-    let mut e = Ergebnis {
-        meter: 0.0,
-        mitte: Werte::default(),
-        heck: Werte::default(),
-        querruck: Werte::default(),
-        pendeln: 0.0,
-        ende: None,
-        vorwarnung: 0.0,
-        verlauf: String::from("zeit_s,meter,kmh,x,z,abweichung_mitte_m,abweichung_heck_m,lenkung,radius_m\n"),
+    let mut a = Assistant::new(plan.config.clone());
+    a.dims = plan.truck.dims;
+    a.toggle();
+    let mut e = ResultCode {
+        metres: 0.0,
+        middle: Samples::default(),
+        tail: Samples::default(),
+        lateral_jerk: Samples::default(),
+        oscillation: 0.0,
+        end: None,
+        early_warning: 0.0,
+        course: String::from("time_s,metres,kmh,x,z,deviation_centre_m,deviation_tail_m,steering,radius_m\n"),
     };
-    let (mut lenkung, mut zeit, mut lenkt_seit) = (0.0, 0.0, 0.0);
-    // So lenkt die Person beim Einschalten: passend zur Kurve, in der sie gerade fährt
-    let mut hand = f.eingefahren(k0);
-    let (mut alt_gier, mut vorzeichen, mut wechsel) = (0.0, 0.0f64, 0);
-    let mut umkehr: f64 = 0.0;
-    let mut gewarnt_bei = None;
-    let mut bremse = 0.0;
-    let mut rueckmeldung: VecDeque<f64> = VecDeque::new();
-    // Was das Spiel gerade als Lenkung des Assistenten kennt
-    let (mut an, mut phase) = (0.0, 0.0);
-    let mut spuren: VecDeque<SpurNr> = VecDeque::new();
-    while e.meter < plan.weite && zeit < 1200.0 {
-        // Die Person hält die Kurve noch, bis der Assistent übernimmt, und lässt dann das Lenkrad los
-        if lenkt_seit > 0.3 && !(matches!(plan.stoerung, Stoerung::LenkradWandert(_)) && lenkt_seit > 1.5) {
+    let (mut steering, mut secs, mut steering_since) = (0.0, 0.0, 0.0);
+    // This is how the person steers when switching on: matching the bend they are in right now
+    let mut hand = f.settled(k0);
+    let (mut old_yaw, mut sign, mut changes) = (0.0, 0.0f64, 0);
+    let mut reversals: f64 = 0.0;
+    let mut warned_at = None;
+    let mut brake = 0.0;
+    let mut feedback: VecDeque<f64> = VecDeque::new();
+    // What the game currently knows as the steering of the assistant
+    let (mut applied, mut phase) = (0.0, 0.0);
+    let mut lanes: VecDeque<LaneNr> = VecDeque::new();
+    while e.metres < plan.reach && secs < 1200.0 {
+        // The person holds the bend until the assistant takes over, and then lets go of the steering wheel
+        if steering_since > 0.3 && !(matches!(plan.disturbance, Disturbance::WheelDrifts(_)) && steering_since > 1.5) {
             hand *= (-dt / 0.15f64).exp();
         }
-        if let (Stoerung::LenkradWandert(teil), true) = (plan.stoerung, lenkt_seit > 1.5) {
-            hand += (teil * lenkung - hand) * (dt / 0.8);
+        if let (Disturbance::WheelDrifts(part), true) = (plan.disturbance, steering_since > 1.5) {
+            hand += (part * steering - hand) * (dt / 0.8);
         }
-        let gemeldet = if plan.stoerung == Stoerung::AnteilNichtGemeldet { 0.0 } else { an };
-        // Auch die Rückmeldung kommt erst ein paar Bilder später
-        rueckmeldung.push_back(gemeldet);
-        let gemeldet = if rueckmeldung.len() > plan.lkw.verzug { rueckmeldung.pop_front().unwrap() } else { 0.0 };
-        let mut m = f.messung(gemeldet + hand, z);
-        m.bremse = bremse;
-        let aus = a.schritt(&m, netz);
-        lenkung = aus.lenkung;
-        match plan.stoerung {
-            Stoerung::LenkungIgnoriert => {}
-            Stoerung::Takt(teil) => {
-                phase += teil * z.zwischen(0.5, 1.5);
+        let reported = if plan.disturbance == Disturbance::ShareNotReported { 0.0 } else { applied };
+        // The feedback also arrives a few frames later
+        feedback.push_back(reported);
+        let reported = if feedback.len() > plan.truck.delay { feedback.pop_front().unwrap() } else { 0.0 };
+        let mut m = f.measurement(reported + hand, z);
+        m.brake = brake;
+        let out = a.step(&m, net);
+        steering = out.steering;
+        match plan.disturbance {
+            Disturbance::SteeringIgnored => {}
+            Disturbance::ReadRate(part) => {
+                phase += part * z.between(0.5, 1.5);
                 if phase >= 1.0 {
                     phase -= 1.0;
-                    an = lenkung;
+                    applied = steering;
                 }
             }
-            _ => an = lenkung,
+            _ => applied = steering,
         }
-        if plan.laut && (zeit / dt).round() as u64 % 15 == 0 || plan.laut && aus.ereignis.is_some() {
-            let l = aus.lage.unwrap_or_default();
-            let k = a.pfad().map_or(0.0, |p| p.kruemmung(l.s));
-            println!("{zeit:6.2} {:5.1}km/h links {:6.2} schief {:6.3} rest {:5.0} k {:8.5} u {:7.4} gelernt {:.2?} person {:.3} {:?} {}", f.tempo * 3.6, l.links, norm(m.richtung - l.richtung), l.rest, k, lenkung, a.gelernt(), a.person(), aus.ereignis, a.pfad().map_or("", |p| netz.artname(p.spur())));
+        if plan.loud && (secs / dt).round() as u64 % 15 == 0 || plan.loud && out.event.is_some() {
+            let l = out.position.unwrap_or_default();
+            let k = a.route().map_or(0.0, |p| p.curvature(l.s));
+            println!("{secs:6.2} {:5.1}km/h left {:6.2} skewed {:6.3} rest {:5.0} k {:8.5} u {:7.4} learned {:.2?} person {:.3} {:?} {}", f.speed * 3.6, l.left, norm(m.heading - l.heading), l.rest, k, steering, a.learned(), a.person(), out.event, a.route().map_or("", |p| net.kind_name(p.lane())));
         }
-        match aus.ereignis {
-            Some(Ereignis::Vorwarnung(_)) => gewarnt_bei = Some(zeit),
-            Some(Ereignis::Abgegeben(g) | Ereignis::Ausgeschaltet(g)) => {
-                e.ende = Some(g);
-                e.vorwarnung = gewarnt_bei.map_or(0.0, |w| zeit - w);
+        match out.event {
+            Some(Event::EarlyWarning(_)) => warned_at = Some(secs),
+            Some(Event::HandedOver(g) | Event::SwitchedOff(g)) => {
+                e.end = Some(g);
+                e.early_warning = warned_at.map_or(0.0, |w| secs - w);
                 break;
             }
             _ => {}
         }
-        // Der Fahrer regelt nur das Tempo, meist ohne Bremspedal. Reicht das vor einer engen Kurve nicht, bremst er.
-        let mut soll = plan.hoechst;
+        // The driver only controls the speed, mostly without the brake pedal. If that is not enough before
+        // a tight bend, they brake.
+        let mut target = plan.highest;
         let mut radius = f64::INFINITY;
-        if let (Some(pfad), Some(l)) = (a.pfad(), aus.lage) {
+        if let (Some(route), Some(l)) = (a.route(), out.position) {
             for i in 0..12 {
-                let weg = i as f64 * 10.0;
-                let k = pfad.staerkste_kruemmung(l.s + weg, l.s + weg + 10.0).max(1e-6);
-                soll = soll.min(((plan.quer_grenze / k) + 2.0 * 1.0 * weg).sqrt());
+                let way = i as f64 * 10.0;
+                let k = route.strongest_curvature(l.s + way, l.s + way + 10.0).max(1e-6);
+                target = target.min(((plan.lateral_limit / k) + 2.0 * 1.0 * way).sqrt());
             }
-            radius = 1.0 / pfad.kruemmung(l.s).abs().max(1e-6);
-            let nr = pfad.spur();
-            if spuren.back() != Some(&nr) {
-                spuren.push_back(nr);
-                if spuren.len() > 6 {
-                    spuren.pop_front();
+            radius = 1.0 / route.curvature(l.s).abs().max(1e-6);
+            let nr = route.lane();
+            if lanes.back() != Some(&nr) {
+                lanes.push_back(nr);
+                if lanes.len() > 6 {
+                    lanes.pop_front();
                 }
             }
         }
-        bremse = if f.tempo > soll + 4.0 { 0.3 } else { 0.0 };
-        f.schritt(an + hand, (soll - f.tempo).clamp(-1.0, 0.5));
-        // Höhe folgt der Straße
-        if let Some((nr, _)) = spuren.back().map(|&n| (n, ())) {
-            let b = netz.bogen(nr);
-            f.ort.y = b.bei(b.naechster(&f.ort).0).0.y;
+        brake = if f.speed > target + 4.0 { 0.3 } else { 0.0 };
+        f.step(applied + hand, (target - f.speed).clamp(-1.0, 0.5));
+        // The height follows the road
+        if let Some((nr, _)) = lanes.back().map(|&n| (n, ())) {
+            let b = net.bend(nr);
+            f.pos.y = b.point_at(b.nearest(&f.pos).0).0.y;
         }
-        zeit += dt;
-        if aus.zustand == Zustand::Lenkt {
-            e.meter += f.tempo * dt;
-            lenkt_seit += dt;
-        } else if zeit > 5.0 {
-            return None; // dort ließ sich gar nicht erst einschalten
+        secs += dt;
+        if out.state == State::Steers {
+            e.metres += f.speed * dt;
+            steering_since += dt;
+        } else if secs > 5.0 {
+            return None; // it could not even be switched on there
         }
-        // Einschwingen nach dem Einschalten zählt nicht zur Abweichung, außer es war mittig
-        if lenkt_seit > if plan.versatz == 0.0 && plan.schraeg == 0.0 { 1.5 } else { 6.0 } {
-            let mitte = f.stelle((f.lkw.masse.vorderachse + f.lkw.masse.hinterachse) * 0.5);
-            // Weiter als 5 m entfernt heißt: Dieses Stück gehört zu einer anderen Stelle der Strecke
-            let dichteste = |p: &Punkt| {
-                spuren
+        // Settling after switching on does not count as deviation, unless it was centred
+        if steering_since > if plan.offset == 0.0 && plan.oblique == 0.0 { 1.5 } else { 6.0 } {
+            let middle = f.place((f.truck.dims.front_axle + f.truck.dims.rear_axle) * 0.5);
+            // More than 5 m away means: this piece belongs to another place on the route
+            let closest = |p: &Point| {
+                lanes
                     .iter()
-                    .filter_map(|&n| abweichung(netz, n, p))
+                    .filter_map(|&n| deviation(net, n, p))
                     .filter(|d| d.abs() < 5.0)
                     .min_by(|a, b| a.abs().total_cmp(&b.abs()))
             };
-            let dm = dichteste(&mitte);
-            let dh = f.heck().and_then(|h| dichteste(&h));
+            let dm = closest(&middle);
+            let dh = f.tail().and_then(|h| closest(&h));
             if let Some(d) = dm {
-                e.mitte.0.push(d.abs());
+                e.middle.0.push(d.abs());
             }
             if let Some(d) = dh {
-                e.heck.0.push(d.abs());
+                e.tail.0.push(d.abs());
             }
-            e.querruck.0.push(((f.gier - alt_gier) * f.tempo / dt).abs());
-            // Pendeln: Umkehrpunkte der Lenkung, zwischen denen mindestens 2 Grad Lenkraddrehung liegen (900-Grad-Rad)
-            if (lenkung - umkehr) * vorzeichen > 0.0 || vorzeichen == 0.0 {
-                if vorzeichen == 0.0 && (lenkung - umkehr).abs() > FUEHLBAR {
-                    vorzeichen = (lenkung - umkehr).signum();
+            e.lateral_jerk.0.push(((f.yaw - old_yaw) * f.speed / dt).abs());
+            // Oscillation: turning points of the steering with at least 2 degrees of steering wheel
+            // rotation between them (900 degree wheel)
+            if (steering - reversals) * sign > 0.0 || sign == 0.0 {
+                if sign == 0.0 && (steering - reversals).abs() > NOTICEABLE {
+                    sign = (steering - reversals).signum();
                 }
-                if vorzeichen != 0.0 {
-                    umkehr = lenkung;
+                if sign != 0.0 {
+                    reversals = steering;
                 }
-            } else if (lenkung - umkehr).abs() > FUEHLBAR {
-                wechsel += 1;
-                vorzeichen = -vorzeichen;
-                umkehr = lenkung;
+            } else if (steering - reversals).abs() > NOTICEABLE {
+                changes += 1;
+                sign = -sign;
+                reversals = steering;
             }
-            if plan.protokoll && (zeit / dt).round() as u64 % 6 == 0 {
+            if plan.logger && (secs / dt).round() as u64 % 6 == 0 {
                 let _ = writeln!(
-                    e.verlauf,
+                    e.course,
                     "{:.2},{:.1},{:.1},{:.2},{:.2},{:.3},{:.3},{:.4},{:.0}",
-                    zeit,
-                    e.meter,
-                    f.tempo * 3.6,
-                    mitte.x,
-                    mitte.z,
+                    secs,
+                    e.metres,
+                    f.speed * 3.6,
+                    middle.x,
+                    middle.z,
                     dm.unwrap_or(f64::NAN),
                     dh.unwrap_or(f64::NAN),
-                    lenkung,
+                    steering,
                     radius.min(99999.0)
                 );
             }
         }
-        alt_gier = f.gier;
+        old_yaw = f.yaw;
     }
-    e.pendeln = wechsel as f64 / (lenkt_seit / 60.0).max(0.05);
+    e.oscillation = changes as f64 / (steering_since / 60.0).max(0.05);
     Some(e)
 }
 
-struct Merkmale {
+struct Attributes {
     radius: f64,
-    laenge: f64,
-    ende: PfadEnde,
+    length: f64,
+    end: RouteEnd,
 }
 
-fn merkmale(netz: &Netz, nr: SpurNr, weite: f64) -> Option<Merkmale> {
-    let (p, w) = netz.bogen(nr).bei(0.5);
-    let mut pfad = Pfad::beginnen(netz, &p, w)?;
-    pfad.verlaengern(netz, &p, weite);
-    let l = pfad.lage(&p);
-    let k = pfad.staerkste_kruemmung(l.s, l.s + l.rest.min(weite));
-    Some(Merkmale { radius: 1.0 / k.max(1e-6), laenge: l.rest, ende: pfad.ende })
+fn attributes(net: &RoadNet, nr: LaneNr, reach: f64) -> Option<Attributes> {
+    let (p, w) = net.bend(nr).point_at(0.5);
+    let mut route = Route::begin(net, &p, w)?;
+    route.lengthen(net, &p, reach);
+    let l = route.position(&p);
+    let k = route.strongest_curvature(l.s, l.s + l.rest.min(reach));
+    Some(Attributes { radius: 1.0 / k.max(1e-6), length: l.rest, end: route.end })
 }
 
-fn zufallsspur(netz: &Netz, z: &mut Zufall, passt: &dyn Fn(&str, usize) -> bool) -> SpurNr {
+fn random_lane(net: &RoadNet, z: &mut Rng, fits: &dyn Fn(&str, usize) -> bool) -> LaneNr {
     loop {
-        let stueck = (z.naechste() * netz.strassen.len() as f64) as u32;
-        let art = &netz.arten[netz.strassen[stueck as usize].art as usize];
-        let unter = (z.naechste() * art.spuren.len() as f64) as u16;
-        let nr = SpurNr { stueck, unter };
-        if passt(&art.name, netz.spuren_gleiche_richtung(nr)) {
+        let piece = (z.next_ones() * net.roads.len() as f64) as u32;
+        let kind = &net.kinds[net.roads[piece as usize].kind as usize];
+        let under = (z.next_ones() * kind.lanes.len() as f64) as u16;
+        let nr = LaneNr { piece, under };
+        if fits(&kind.name, net.lanes_same_direction(nr)) {
             return nr;
         }
     }
 }
 
-fn autobahn(name: &str, spuren: usize) -> bool {
-    (name.contains(" hw ") || name.contains("highway") || name.contains("motorway")) && spuren >= 2 && !name.contains("exit")
+fn motorway(name: &str, lanes: usize) -> bool {
+    (name.contains(" hw ") || name.contains("highway") || name.contains("motorway")) && lanes >= 2 && !name.contains("exit")
 }
 
-fn landstrasse(name: &str, spuren: usize) -> bool {
-    spuren == 1 && (name.contains("road 1") || name.contains("1-1")) && !name.contains("one way") && !name.contains("invis")
+fn country_road(name: &str, lanes: usize) -> bool {
+    lanes == 1 && (name.contains("road 1") || name.contains("1-1")) && !name.contains("one way") && !name.contains("invis")
 }
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    let spielordner = args.get(1).expect("Spielordner fehlt");
-    let ausgabe = Path::new(args.get(2).expect("Ausgabeordner fehlt"));
-    let zahl: usize = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(400);
-    std::fs::create_dir_all(ausgabe).expect("Ausgabeordner anlegen");
+    let game_folder = args.get(1).expect("the game folder is missing");
+    let output = Path::new(args.get(2).expect("the output folder is missing"));
+    let number: usize = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(400);
+    std::fs::create_dir_all(output).expect("create the output folder");
 
     let t = Instant::now();
-    let spiel = Spiel::oeffnen(Path::new(spielordner)).expect("Spielarchive öffnen");
-    let netz = laden(&spiel, 4).expect("Karte lesen");
-    println!("Karte: {} ({:.1} s)", netz.bericht, t.elapsed().as_secs_f64());
-    let mut z = Zufall(0x5eed_1234_abcd_0001);
-    let mut bericht = String::from(
-        "| Strecke | Meter | km/h | engster Radius | Mitte typisch | Mitte 99 % | Mitte größte | Auflieger 99 % | Pendeln/min | Ende |\n|---|---|---|---|---|---|---|---|---|---|\n",
+    let game = Game::open(Path::new(game_folder)).expect("open the game archives");
+    let net = load_map(&game, 4).expect("read the map");
+    println!("Map: {} ({:.1} s)", net.report, t.elapsed().as_secs_f64());
+    let mut z = Rng(0x5eed_1234_abcd_0001);
+    let mut report = String::from(
+        "| Route | Metres | km/h | Tightest radius | Centre typical | Centre 99 % | Centre largest | Trailer 99 % | Oscillation/min | End |\n|---|---|---|---|---|---|---|---|---|---|\n",
     );
 
-    // Ausgesuchte Strecken
-    type Auswahl<'a> = (&'a str, &'a str, f64, f64, &'a dyn Fn(&str, usize) -> bool, &'a dyn Fn(&Merkmale) -> bool);
-    let strecken: [Auswahl; 6] = [
-        ("Autobahn gerade", "autobahn_gerade", 85.0, 1500.0, &autobahn, &|m| m.radius > 4000.0 && m.laenge > 800.0),
-        ("Autobahnkurve", "autobahnkurve", 85.0, 1500.0, &autobahn, &|m| (250.0..600.0).contains(&m.radius) && m.laenge > 500.0),
-        ("Landstraße kurvig", "landstrasse", 70.0, 1500.0, &landstrasse, &|m| (90.0..180.0).contains(&m.radius) && m.laenge > 500.0),
-        ("Landstraße eng", "landstrasse_eng", 60.0, 900.0, &landstrasse, &|m| (28.0..50.0).contains(&m.radius) && m.laenge > 400.0),
-        ("Serpentine", "serpentine", 50.0, 700.0, &landstrasse, &|m| (14.0..24.0).contains(&m.radius) && m.laenge > 300.0),
-        ("Kreuzung (Abschaltfall)", "kreuzung", 60.0, 1500.0, &landstrasse, &|m| m.ende == PfadEnde::Kreuzung && (120.0..350.0).contains(&m.laenge)),
+    // Selected routes
+    type Choice<'a> = (&'a str, &'a str, f64, f64, &'a dyn Fn(&str, usize) -> bool, &'a dyn Fn(&Attributes) -> bool);
+    let stretches: [Choice; 6] = [
+        ("Straight motorway", "motorway_straight", 85.0, 1500.0, &motorway, &|m| m.radius > 4000.0 && m.length > 800.0),
+        ("Motorway bend", "motorway_bend", 85.0, 1500.0, &motorway, &|m| (250.0..600.0).contains(&m.radius) && m.length > 500.0),
+        ("Winding country road", "country_road", 70.0, 1500.0, &country_road, &|m| (90.0..180.0).contains(&m.radius) && m.length > 500.0),
+        ("Narrow country road", "country_road_tight", 60.0, 900.0, &country_road, &|m| (28.0..50.0).contains(&m.radius) && m.length > 400.0),
+        ("Hairpins", "hairpins", 50.0, 700.0, &country_road, &|m| (14.0..24.0).contains(&m.radius) && m.length > 300.0),
+        ("Junction (hands over)", "junction", 60.0, 1500.0, &country_road, &|m| m.end == RouteEnd::Junction && (120.0..350.0).contains(&m.length)),
     ];
-    for (name, datei, kmh, weite, art, form) in strecken {
-        let mut gefunden = 0;
+    for (name, file, kmh, reach, kind, form) in stretches {
+        let mut found = 0;
         for _ in 0..400_000 {
-            let nr = zufallsspur(&netz, &mut z, art);
-            let Some(m) = merkmale(&netz, nr, 800.0) else { continue };
+            let nr = random_lane(&net, &mut z, kind);
+            let Some(m) = attributes(&net, nr, 800.0) else { continue };
             if !form(&m) {
                 continue;
             }
-            let mut plan = Plan::neu(kmh, weite);
-            plan.protokoll = true;
-            let Some(mut e) = fahren(&netz, nr, 0.5, &plan, &mut z) else { continue };
-            if e.meter < 100.0 || (e.meter < weite * 0.6 && datei != "kreuzung") {
+            let mut plan = Plan::new(kmh, reach);
+            plan.logger = true;
+            let Some(mut e) = drive(&net, nr, 0.5, &plan, &mut z) else { continue };
+            if e.metres < 100.0 || (e.metres < reach * 0.6 && file != "junction") {
                 continue;
             }
-            gefunden += 1;
+            found += 1;
             let _ = writeln!(
-                bericht,
-                "| {name} {gefunden} ({}) | {:.0} | {kmh:.0} | {:.0} m | {:.2} m | {:.2} m | {:.2} m | {:.2} m | {:.1} | {} |",
-                netz.artname(nr),
-                e.meter,
+                report,
+                "| {name} {found} ({}) | {:.0} | {kmh:.0} | {:.0} m | {:.2} m | {:.2} m | {:.2} m | {:.2} m | {:.1} | {} |",
+                net.kind_name(nr),
+                e.metres,
                 m.radius,
-                e.mitte.anteil(0.5),
-                e.mitte.anteil(0.99),
-                e.mitte.anteil(1.0),
-                e.heck.anteil(0.99),
-                e.pendeln,
-                e.ende.map_or("durchgefahren".into(), |g| format!("{} (Vorwarnung {:.1} s vorher)", g.text(), e.vorwarnung)),
+                e.middle.share(0.5),
+                e.middle.share(0.99),
+                e.middle.share(1.0),
+                e.tail.share(0.99),
+                e.oscillation,
+                e.end.map_or("driven to the end".into(), |g| format!("{} (warning {:.1} s before)", g.text(), e.early_warning)),
             );
-            std::fs::write(ausgabe.join(format!("{datei}_{gefunden}.csv")), &e.verlauf).expect("CSV schreiben");
-            if gefunden == 3 {
+            std::fs::write(output.join(format!("{file}_{found}.csv")), &e.course).expect("write the CSV");
+            if found == 3 {
                 break;
             }
         }
-        if gefunden == 0 {
-            let _ = writeln!(bericht, "| {name} | keine passende Strecke gefunden | | | | | | | | |");
+        if found == 0 {
+            let _ = writeln!(report, "| {name} | no suitable route found | | | | | | | | |");
         }
     }
 
-    let mut laut: usize = args.get(4).and_then(|s| s.parse().ok()).unwrap_or(0);
-    // Viele Zufallsfahrten mit zufälligen LKW, Seitenwind und schiefem Start
-    let _ = writeln!(bericht, "\n## Zufallsfahrten\n");
-    for (name, art, kmh) in [
-        ("Autobahn", &autobahn as &dyn Fn(&str, usize) -> bool, 88.0),
-        ("Landstraße", &landstrasse, 70.0),
+    let mut loud: usize = args.get(4).and_then(|s| s.parse().ok()).unwrap_or(0);
+    // Many random trips with random trucks, crosswind and a skewed start
+    let _ = writeln!(report, "\n## Random trips\n");
+    for (name, kind, kmh) in [
+        ("Motorway", &motorway as &dyn Fn(&str, usize) -> bool, 88.0),
+        ("Country road", &country_road, 70.0),
     ] {
-        let (mut mitte, mut heck, mut ruck, mut pendeln) = (Werte::default(), Werte::default(), Werte::default(), Werte::default());
-        let (mut km, mut fahrten, mut nicht) = (0.0, 0, 0);
-        let mut enden: BTreeMap<String, usize> = BTreeMap::new();
-        let mut schlimmste: Vec<(f64, String)> = Vec::new();
-        let mut ueber = 0;
-        while fahrten < zahl {
-            let nr = zufallsspur(&netz, &mut z, art);
-            let mut plan = Plan::neu(kmh, 2500.0);
-            plan.lkw = Lkw::zufaellig(&mut z);
-            plan.versatz = z.zwischen(-0.7, 0.7);
-            plan.schraeg = z.zwischen(-0.03, 0.03);
-            let saat = z.0;
-            let Some(mut e) = fahren(&netz, nr, 0.5, &plan, &mut z) else {
-                nicht += 1;
-                if nicht > zahl * 20 {
+        let (mut middle, mut tail, mut jerk, mut oscillation) = (Samples::default(), Samples::default(), Samples::default(), Samples::default());
+        let (mut km, mut trips, mut skipped) = (0.0, 0, 0);
+        let mut endings: BTreeMap<String, usize> = BTreeMap::new();
+        let mut worst: Vec<(f64, String)> = Vec::new();
+        let mut over = 0;
+        while trips < number {
+            let nr = random_lane(&net, &mut z, kind);
+            let mut plan = Plan::new(kmh, 2500.0);
+            plan.truck = Truck::random(&mut z);
+            plan.offset = z.between(-0.7, 0.7);
+            plan.oblique = z.between(-0.03, 0.03);
+            let seed = z.0;
+            let Some(mut e) = drive(&net, nr, 0.5, &plan, &mut z) else {
+                skipped += 1;
+                if skipped > number * 20 {
                     break;
                 }
                 continue;
             };
-            fahrten += 1;
-            if (matches!(e.ende, Some(Grund::SpurVerlassen | Grund::Lenken)) || e.mitte.anteil(1.0) > 1.0) && laut > 0 {
-                laut -= 1;
-                println!("\n== {name} einschlag {:.2} schlupf {:.4}/{:.4} verzug {} traeg {:.2} radstand {:.1}", plan.lkw.einschlag, plan.lkw.schlupf_vorn, plan.lkw.schlupf_hinten, plan.lkw.verzug, plan.lkw.traeg, plan.lkw.masse.radstand());
-                plan.laut = true;
-                fahren(&netz, nr, 0.5, &plan, &mut Zufall(saat));
+            trips += 1;
+            if (matches!(e.end, Some(Reason::LeftLane | Reason::Steer)) || e.middle.share(1.0) > 1.0) && loud > 0 {
+                loud -= 1;
+                println!("\n== {name} steer ratio {:.2} slip {:.4}/{:.4} delay {} lag {:.2} wheelbase {:.1}", plan.truck.steer_ratio, plan.truck.slip_front, plan.truck.slip_rear, plan.truck.delay, plan.truck.lag, plan.truck.dims.wheelbase());
+                plan.loud = true;
+                drive(&net, nr, 0.5, &plan, &mut Rng(seed));
             }
-            km += e.meter / 1000.0;
-            let groesste = e.mitte.anteil(1.0);
-            if groesste > 1.0 {
-                ueber += 1;
+            km += e.metres / 1000.0;
+            let largest = e.middle.share(1.0);
+            if largest > 1.0 {
+                over += 1;
             }
-            let p = netz.bogen(nr).bei(0.5).0;
-            schlimmste.push((if groesste.is_nan() { 0.0 } else { groesste }, format!("{} bei {:.0}/{:.0}", netz.artname(nr), p.x, p.z)));
-            pendeln.0.push(e.pendeln);
-            *enden.entry(e.ende.map_or("Strecke geschafft".into(), |g| g.text().to_string())).or_default() += 1;
-            mitte.0.append(&mut e.mitte.0);
-            heck.0.append(&mut e.heck.0);
-            ruck.0.append(&mut e.querruck.0);
+            let p = net.bend(nr).point_at(0.5).0;
+            worst.push((if largest.is_nan() { 0.0 } else { largest }, format!("{} at {:.0}/{:.0}", net.kind_name(nr), p.x, p.z)));
+            oscillation.0.push(e.oscillation);
+            *endings.entry(e.end.map_or("route completed".into(), |g| g.text().to_string())).or_default() += 1;
+            middle.0.append(&mut e.middle.0);
+            tail.0.append(&mut e.tail.0);
+            jerk.0.append(&mut e.lateral_jerk.0);
         }
         let _ = writeln!(
-            bericht,
-            "**{name}:** {fahrten} Fahrten, {km:.0} km. Abweichung der Zugmaschine von der Spurmitte: typisch {:.2} m, 95 % unter {:.2} m, 99 % unter {:.2} m, 99,9 % unter {:.2} m, größte {:.2} m. \
-             Auflieger: 99 % unter {:.2} m. Fahrten mit mehr als 1 m Abweichung: {ueber}. Querruck 99 %: {:.1} m/s³. Lenkwechsel je Minute typisch {:.1}, 95 % unter {:.1}.\n",
-            mitte.anteil(0.5),
-            mitte.anteil(0.95),
-            mitte.anteil(0.99),
-            mitte.anteil(0.999),
-            mitte.anteil(1.0),
-            heck.anteil(0.99),
-            ruck.anteil(0.99),
-            pendeln.anteil(0.5),
-            pendeln.anteil(0.95),
+            report,
+            "**{name}:** {trips} trips, {km:.0} km. Deviation of the tractor unit from the lane centre: typical {:.2} m, 95 % below {:.2} m, 99 % below {:.2} m, 99.9 % below {:.2} m, largest {:.2} m. \
+             Trailer: 99 % below {:.2} m. Trips with more than 1 m of deviation: {over}. Lateral jerk 99 %: {:.1} m/s³. Steering changes per minute typical {:.1}, 95 % below {:.1}.\n",
+            middle.share(0.5),
+            middle.share(0.95),
+            middle.share(0.99),
+            middle.share(0.999),
+            middle.share(1.0),
+            tail.share(0.99),
+            jerk.share(0.99),
+            oscillation.share(0.5),
+            oscillation.share(0.95),
         );
-        for (g, n) in &enden {
-            let _ = writeln!(bericht, "- {n} × {g}");
+        for (g, n) in &endings {
+            let _ = writeln!(report, "- {n} × {g}");
         }
-        schlimmste.sort_by(|a, b| b.0.total_cmp(&a.0));
-        let _ = writeln!(bericht, "- größte Abweichungen: {}\n", schlimmste.iter().take(6).map(|s| format!("{:.2} m {}", s.0, s.1)).collect::<Vec<_>>().join("; "));
+        worst.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let _ = writeln!(report, "- largest deviations: {}\n", worst.iter().take(6).map(|s| format!("{:.2} m {}", s.0, s.1)).collect::<Vec<_>>().join("; "));
     }
 
-    // Störfälle
-    let _ = writeln!(bericht, "## Störfälle\n\nJe {n} Fahrten auf Autobahnen und Landstraßen.\n", n = zahl / 5);
-    let _ = writeln!(bericht, "| Fall | km | Mitte 99 % | Mitte größte | Lenkwechsel/min | Ende |\n|---|---|---|---|---|---|");
-    let faelle: [(&str, Stoerung, f64, f64); 11] = [
-        ("30 Bilder je Sekunde", Stoerung::Keine, 1.0 / 30.0, 1.0),
-        ("144 Bilder je Sekunde", Stoerung::Keine, 1.0 / 144.0, 1.0),
-        ("Eingabe nur bei jedem 2. Rechenschritt", Stoerung::Takt(0.5), DT, 1.0),
-        ("Eingabe nur bei jedem 4. Rechenschritt", Stoerung::Takt(0.25), DT, 1.0),
-        ("Einstellung weich (0,7)", Stoerung::Keine, DT, 0.7),
-        ("Einstellung straff (1,3)", Stoerung::Keine, DT, 1.3),
-        ("Lenkrad dreht 30 % mit", Stoerung::LenkradWandert(0.3), DT, 1.0),
-        ("Lenkrad dreht 30 % dagegen", Stoerung::LenkradWandert(-0.3), DT, 1.0),
-        ("Lenkrad dreht ganz mit", Stoerung::LenkradWandert(1.0), DT, 1.0),
-        ("Spiel meldet Anteil nicht", Stoerung::AnteilNichtGemeldet, DT, 1.0),
-        ("Spiel ignoriert die Lenkung", Stoerung::LenkungIgnoriert, DT, 1.0),
+    // Disturbances
+    let _ = writeln!(report, "## Disturbances\n\n{n} trips each on motorways and country roads.\n", n = number / 5);
+    let _ = writeln!(report, "| Case | km | Centre 99 % | Centre largest | Steering changes/min | End |\n|---|---|---|---|---|---|");
+    let cases: [(&str, Disturbance, f64, f64); 11] = [
+        ("30 frames per second", Disturbance::Nothing, 1.0 / 30.0, 1.0),
+        ("144 frames per second", Disturbance::Nothing, 1.0 / 144.0, 1.0),
+        ("Input only at every 2nd physics step", Disturbance::ReadRate(0.5), DT, 1.0),
+        ("Input only at every 4th physics step", Disturbance::ReadRate(0.25), DT, 1.0),
+        ("Soft setting (0.7)", Disturbance::Nothing, DT, 0.7),
+        ("Stiff setting (1.3)", Disturbance::Nothing, DT, 1.3),
+        ("Steering wheel turns 30 % along", Disturbance::WheelDrifts(0.3), DT, 1.0),
+        ("Steering wheel turns 30 % against", Disturbance::WheelDrifts(-0.3), DT, 1.0),
+        ("Steering wheel turns along fully", Disturbance::WheelDrifts(1.0), DT, 1.0),
+        ("Game does not report the share", Disturbance::ShareNotReported, DT, 1.0),
+        ("Game ignores the steering", Disturbance::SteeringIgnored, DT, 1.0),
     ];
-    for (name, stoerung, dt, straffheit) in faelle {
-        let (mut mitte, mut pendeln, mut km) = (Werte::default(), Werte::default(), 0.0);
-        let mut enden: BTreeMap<&str, usize> = BTreeMap::new();
-        for (art, kmh) in [(&autobahn as &dyn Fn(&str, usize) -> bool, 88.0), (&landstrasse, 70.0)] {
-            let (mut n, mut versuche) = (0, 0);
-            while n < zahl / 5 && versuche < zahl * 20 {
-                versuche += 1;
-                let nr = zufallsspur(&netz, &mut z, art);
-                let mut plan = Plan::neu(kmh, 2000.0);
-                plan.lkw = Lkw::zufaellig(&mut z);
-                (plan.stoerung, plan.dt, plan.ein.straffheit) = (stoerung, dt, straffheit);
-                let Some(mut e) = fahren(&netz, nr, 0.5, &plan, &mut z) else { continue };
+    for (name, disturbance, dt, stiffness) in cases {
+        let (mut middle, mut oscillation, mut km) = (Samples::default(), Samples::default(), 0.0);
+        let mut endings: BTreeMap<&str, usize> = BTreeMap::new();
+        for (kind, kmh) in [(&motorway as &dyn Fn(&str, usize) -> bool, 88.0), (&country_road, 70.0)] {
+            let (mut n, mut attempts) = (0, 0);
+            while n < number / 5 && attempts < number * 20 {
+                attempts += 1;
+                let nr = random_lane(&net, &mut z, kind);
+                let mut plan = Plan::new(kmh, 2000.0);
+                plan.truck = Truck::random(&mut z);
+                (plan.disturbance, plan.dt, plan.config.stiffness) = (disturbance, dt, stiffness);
+                let Some(mut e) = drive(&net, nr, 0.5, &plan, &mut z) else { continue };
                 n += 1;
-                km += e.meter / 1000.0;
-                mitte.0.append(&mut e.mitte.0);
-                pendeln.0.push(e.pendeln);
-                *enden.entry(e.ende.map_or("Strecke geschafft", |g| g.text())).or_default() += 1;
+                km += e.metres / 1000.0;
+                middle.0.append(&mut e.middle.0);
+                oscillation.0.push(e.oscillation);
+                *endings.entry(e.end.map_or("route completed", |g| g.text())).or_default() += 1;
             }
         }
-        let enden: Vec<String> = enden.iter().map(|(g, n)| format!("{n} × {g}")).collect();
+        let endings: Vec<String> = endings.iter().map(|(g, n)| format!("{n} × {g}")).collect();
         let _ = writeln!(
-            bericht,
+            report,
             "| {name} | {km:.0} | {:.2} m | {:.2} m | {:.1} | {} |",
-            mitte.anteil(0.99),
-            mitte.anteil(1.0),
-            pendeln.anteil(0.5),
-            enden.join(", ")
+            middle.share(0.99),
+            middle.share(1.0),
+            oscillation.share(0.5),
+            endings.join(", ")
         );
     }
 
-    println!("{bericht}\nfertig nach {:.0} s", t.elapsed().as_secs_f64());
-    std::fs::write(ausgabe.join("ergebnis.md"), format!("# Simulation\n\nKarte: {}\n\n{bericht}", netz.bericht)).expect("Bericht schreiben");
+    println!("{report}\nfinished after {:.0} s", t.elapsed().as_secs_f64());
+    std::fs::write(output.join("simulation.md"), format!("# Simulation\n\nMap: {}\n\n{report}", net.report)).expect("write the report");
 }

@@ -1,82 +1,117 @@
-# Spurassistent für Euro Truck Simulator 2
+# Spurassistent: a lane assistant for Euro Truck Simulator 2
 
-Hält deinen LKW in der Mitte der Spur, auch in Kurven. Er kennt die Fahrspuren aus den Kartendateien des Spiels.
+Keeps your truck in the middle of the lane, in bends too. It knows the lanes from the map files of the game.
+"Spurassistent" is German for lane assistant.
 
-**Achtung: Im Spiel selbst ist er noch nicht getestet**, nur in einer Simulation auf den echten Straßen der Karte. Mach die erste Fahrt allein, auf einer leeren Autobahn und mit den Händen am Lenkrad.
+**Careful: the steering has not been checked in the game itself yet**, only in a simulation on the real roads of the map.
+Do the first trip alone, on an empty motorway and with your hands on the steering wheel.
 
-## Einbauen
+## Installing
 
-Am einfachsten geht es im [ETS2 Save Manager](https://github.com/h7sd/ets2-save-manager): Spiel beenden, Reiter „Online-Mods“ öffnen, beim Spurassistenten auf „Installieren“ klicken.
+The easiest way is the [ETS 2 Manager](https://github.com/h7sd/ets2-manager): quit the game, open the "Online mods" tab
+and click "Install" next to Spurassistent.
 
-Von Hand:
+By hand:
 
-1. Spiel beenden.
-2. Im Spielordner unter `bin\win_x64` einen Ordner `plugins` anlegen, falls er fehlt. Den Spielordner findest du in Steam: Rechtsklick auf das Spiel, „Verwalten“, „Lokale Dateien durchsuchen“.
-3. [spurassistent.dll](https://github.com/h7sd/ets2-mods/releases/download/mods/spurassistent.dll) herunterladen und dort hineinlegen.
+1. Quit the game.
+2. In the game folder under `bin\win_x64`, create a folder `plugins` if it is missing. You find the game folder in Steam:
+   right-click the game, "Manage", "Browse local files".
+3. Download [spurassistent.dll](https://github.com/h7sd/ets2-mods/releases/download/mods/spurassistent.dll) and put it
+   there.
 
-Danach auf beiden Wegen:
+After that, for both ways:
 
-1. Spiel starten. Fragt es nach erweiterten SDK-Funktionen, mit OK bestätigen.
-2. Den eingebauten Spurhalteassistenten in den Spieloptionen ausschalten, sonst lenken beide.
+1. Start the game. If it asks about advanced SDK features, confirm with OK.
+2. Switch off the built-in lane keeping assistant in the game options, otherwise both of them steer.
 
-**Einstellungen:** Ohne weitere Datei gelten die Vorgaben. Willst du etwas ändern, lade [spurassistent.ini](https://github.com/h7sd/ets2-mods/releases/download/mods/spurassistent.ini) herunter, leg sie neben die DLL und öffne sie mit dem Editor. Änderungen gelten ab dem nächsten Spielstart. Bei einer neuen Fassung wird nur die DLL ersetzt, deine Einstellungen bleiben.
+**Settings:** without another file the defaults apply. If you want to change something, download
+[spurassistent.ini](https://github.com/h7sd/ets2-mods/releases/download/mods/spurassistent.ini), put it next to the DLL and
+open it with Notepad. Changes apply from the next start of the game. A new version only replaces the DLL, your settings
+stay. Files from versions up to 0.1.1 with German names such as `taste` and `uebernahme` still work.
 
-Zum Entfernen löschst du beide Dateien wieder. „Entfernen“ im Manager nimmt die DLL heraus, eine übrige `spurassistent.ini` stört nicht.
+To remove it, delete both files again. "Remove" in the manager takes out the DLL, a leftover `spurassistent.ini` does no
+harm.
 
-## Fahren
+## Driving
 
-- **F8** schaltet ein und aus, aber nur allein gedrückt. Strg+F8, zum Beispiel für das Menü von CabPlay, schaltet ihn nicht um. Eine andere Taste oder einen Knopf am Lenkrad stellst du in `spurassistent.ini` ein.
-- Er übernimmt ab 20 km/h, sobald du ungefähr in der Spurmitte fährst. Dann hörst du einen kurzen Ton. Lass das Lenkrad erst danach langsam los.
-- Lenkst, blinkst oder bremst du, gibt er ab. Seine Lenkung ist nach höchstens einer halben Sekunde ganz weg. Nach ungefähr 1,5 Sekunden Ruhe übernimmt er von selbst wieder.
-- Vor Kreuzungen und unklaren Abzweigungen warnt er gut drei Sekunden vorher und gibt dann ab.
-- Gas, Bremse und Spurwechsel bleiben bei dir. Er sagt nur Bescheid, wenn du für die nächste Kurve zu schnell bist.
+- **F8** switches it on and off, but only when pressed alone. Ctrl+F8, for example for the menu of CabPlay, does not switch
+  it. You can set another key or a button on the steering wheel in `spurassistent.ini`.
+- It takes over from 20 km/h as soon as you are driving roughly in the middle of the lane. You then hear a short sound. Only
+  after that let go of the steering wheel slowly.
+- If you steer, indicate or brake, it hands over. Its steering is completely gone after about half a second. After about 1.5
+  seconds of calm it takes over again by itself.
+- Before junctions and unclear forks it warns about three seconds ahead and then hands over.
+- Throttle, brake and changing lanes stay with you. It only tells you if you are too fast for the next bend.
 
-**Wichtig in Kurven:** Dein Lenkrad steht in der Mitte, während er lenkt. Blinkst oder bremst du in einer Kurve, musst du sofort selbst einlenken. In der Simulation war der LKW bei 80 km/h sonst nach gut 2 Sekunden an der Linie.
+**Important in bends:** your steering wheel is centred while it steers. If you indicate or brake in a bend, you have to
+steer yourself at once. Otherwise the truck was at the line after about 2 seconds at 80 km/h in the simulation.
 
-## Grenzen
+## Limits
 
-- Er sieht keine anderen Fahrzeuge und bremst nie.
-- Zufällige Baustellen, Unfälle und Umleitungen kennt er nicht. Dort selbst lenken.
-- Karten-Mods wie ProMods liest er nicht. Auf solchen Straßen nicht benutzen.
-- In sehr engen Kehren weicht er bis etwa 1 m von der Mitte ab, der Auflieger noch etwas mehr. Kehren um 10 m Radius und enger, zum Beispiel auf Zufahrten, solltest du selbst lenken.
-- **TruckersMP:** Die Regeln verbieten Werkzeuge, die das Spielen verändern, mit Sperren ab sechs Monaten. Dort nicht benutzen oder vorher den Support fragen. Am sichersten nimmst du die beiden Dateien vorher heraus.
+- It does not see other vehicles and never brakes.
+- It does not know random road works, accidents and detours. Steer yourself there.
+- It does not read map mods such as ProMods. Do not use it on such roads.
+- In very tight hairpins it can drift more than 1 m from the middle, the trailer even further. You should steer hairpins
+  with a radius of about 10 m and less yourself, for example on access roads.
+- **TruckersMP:** the rules forbid tools that change the gameplay, with bans from six months. Do not use it there, or ask
+  the support first. It is safest to take both files out before, or to switch the plugin off in the manager.
 
-## Testergebnisse
+## Test results
 
-Simuliert mit 1000 zufälligen Fahrten auf den echten Straßen des Spiels, mit verschiedenen LKW, Seitenwind und schiefem Start. Die ersten sechs Sekunden nach dem schiefen Start zählen nicht mit. Zum Vergleich: Bis die Räder die Linie berühren, ist etwa 1 m Platz.
+Simulated with 1000 random trips on the real roads of the game, with different trucks, crosswind and a crooked start. The
+first six seconds after the crooked start do not count. For comparison: there is about 1 m of room until the wheels touch
+the line.
 
-| Abstand von der Spurmitte | Autobahn (1004 km) | Landstraße (401 km) |
+| Distance from the lane centre | Motorway (971 km) | Country road (369 km) |
 |---|---|---|
-| typisch | 3 cm | 4 cm |
-| in 99 % der Zeit unter | 27 cm | 47 cm |
-| größter Wert | 80 cm | 1,66 m |
+| typical | 3 cm | 4 cm |
+| 99 % of the time below | 28 cm | 52 cm |
+| largest value | 72 cm | 1.38 m |
 
-Auf der Autobahn blieb er in jeder Fahrt in der Spur. Auf der Landstraße lag er in 4 von 500 Fahrten über 1 m, immer in Kehren mit 7 bis 14 m Radius. In der engsten gab er ab.
+On the motorway it stayed in the lane on every trip. On country roads it was more than 1 m off in 4 of 500 trips, and one
+trip ended because it was too far from the middle. The trailer was below 29 cm on the motorway and below 1.10 m on country
+roads for 99 % of the time.
 
-Außerdem lädt ein Probelauf die fertige DLL wie das Spiel und prüft Anmelden, Lenken, Blinken, Bremsen, Gegenlenken, Tasten und Pause. Alles bestanden. Einzelwerte stehen in [ergebnis.md](ergebnisse/ergebnis.md) und [probelauf.txt](ergebnisse/probelauf.txt).
+An earlier run with version 0.1.1 on a larger map (1004 km and 401 km) gave similar values: at most 80 cm on the motorway
+and 1.66 m on country roads.
 
-## Noch nicht im Spiel geprüft
+In addition, a test run loads the finished DLL the way the game does and checks registering, steering, indicating, braking,
+steering against it, keys and pause. All passed. The single values are in [simulation.md](results/simulation.md) and
+[test_run.txt](results/test_run.txt).
 
-- ob Richtung und Stärke der Lenkung stimmen. Die Stärke misst er beim Fahren selbst nach.
-- ob die Kraftrückmeldung das losgelassene Lenkrad mitdreht und er das für deinen Eingriff hält. Dann in der `spurassistent.ini` den Wert `uebernahme` auf 2 setzen.
-- Lenkradknopf, Töne und die Abfrage der Taste
-- Verhalten im Konvoi
+The real game (1.62.4.2) has loaded version 0.1.0 without errors.
 
-Zieht der LKW beim ersten Einschalten in die falsche Richtung: gegenlenken, F8 drücken und Bescheid geben. Für die Fehlersuche `aufzeichnung = 1` setzen und einmal fahren. Dann helfen `spurassistent.log` und `spurassistent_fahrt.csv` neben der DLL weiter.
+## Not checked in the game yet
 
-## Selbst bauen
+- whether direction and strength of the steering are right. It measures the strength itself while driving.
+- whether the force feedback turns the released steering wheel along and it takes that for your intervention. In that case
+  set `takeover` to 2 in `spurassistent.ini`.
+- the button on the steering wheel, the sounds and reading the key
+- how it behaves in a convoy
 
-Mit Rust (windows-gnu), im Ordner `spurassistent`:
+If the truck pulls in the wrong direction when you switch it on for the first time: steer against it, press F8 and open an
+[issue](https://github.com/h7sd/ets2-mods/issues). To look into the problem, set `recording = 1` and drive once. Then
+`spurassistent.log` and `spurassistent_trip.csv` next to the DLL help.
+
+## Building it yourself
+
+With Rust (windows-gnu), in the folder `spurassistent`:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\bauen.ps1
+powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-Die fertigen Dateien liegen danach im Ordner `fertig`. Mit `-Testen` laufen auch alle Tests. Wie er arbeitet und warum dieser Weg, steht in [MACHBARKEIT.md](MACHBARKEIT.md).
+The finished files are then in the folder `dist`. With `-Test` all tests run as well. How it works and why it is done this
+way is explained in [FEASIBILITY.md](FEASIBILITY.md).
 
-Der Assistent nutzt die offizielle Plugin-Schnittstelle des Spiels (SCS SDK, © SCS Software, MIT-Lizenz). Zum Lesen der Karte verwendet er das Paket [miniz_oxide](https://crates.io/crates/miniz_oxide) und einen Nachbau von [CityHash](https://github.com/google/cityhash) (© Google, MIT-Lizenz). Er ändert keine Spieldateien.
+The assistant uses the official plugin interface of the game (SCS SDK, © SCS Software, MIT licence). To read the map it
+uses the package [miniz_oxide](https://crates.io/crates/miniz_oxide) and a reimplementation of
+[CityHash](https://github.com/google/cityhash) (© Google, MIT licence). It does not change any game files.
 
-## Änderungen
+## Changes
 
-- **0.1.1:** Strg+F8 mit zuerst losgelassenem Strg schaltete den Assistenten ungewollt um. Dasselbe passierte, wenn F8 beim Zurückwechseln ins Spiel noch unten war. Beides ist behoben.
-- **0.1.0:** erste Fassung
+- **0.1.2:** all texts in English, English names in the settings file. The recording is now called
+  `spurassistent_trip.csv`. The driving has not changed.
+- **0.1.1:** Ctrl+F8 with Ctrl released first switched the assistant by mistake. The same happened if F8 was still held
+  while changing back to the game. Both are fixed.
+- **0.1.0:** first version
