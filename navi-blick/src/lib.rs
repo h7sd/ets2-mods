@@ -18,7 +18,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use config::Config;
 use pilot::{Outcome, Output, Pilot, View};
-use windows::{Combo, Sound};
+use windows::{Button, Combo, Sound};
 
 /// Ungefähr dort sitzt das Navi in den meisten LKW. Gilt, bis ein eigener Blick gespeichert ist.
 const USUAL_DISPLAY: View = View { yaw: -33.0, pitch: -20.0 };
@@ -60,8 +60,8 @@ struct Plugin {
     render_time: Option<u64>,
     frame_length: Option<f64>,
     last_frame: Option<Instant>,
-    toggle_held: bool,
-    save_held: bool,
+    toggle_button: Button,
+    save_button: Button,
     output: Output,
     /// Was das Spiel zuletzt bekommen hat. `None`: alles neu schicken.
     sent: [Option<u32>; 4],
@@ -170,8 +170,8 @@ impl Plugin {
             render_time: None,
             frame_length: None,
             last_frame: None,
-            toggle_held: false,
-            save_held: false,
+            toggle_button: Button::default(),
+            save_button: Button::default(),
             output: Output::default(),
             sent: [None; 4],
             messages,
@@ -210,10 +210,8 @@ impl Plugin {
         }
 
         let front = windows::game_in_front();
-        let held = |key: Option<Combo>| front && key.is_some_and(|k| k.is_held());
-        let (save, toggle) = (held(self.store.save_key), held(self.store.toggle_key));
-        let save_pressed = !std::mem::replace(&mut self.save_held, save) && save;
-        let toggle_pressed = !std::mem::replace(&mut self.toggle_held, toggle) && toggle;
+        let save_pressed = self.save_button.pressed(self.store.save_key) && front;
+        let toggle_pressed = self.toggle_button.pressed(self.store.toggle_key) && front;
 
         if self.paused {
             self.output = Output::default();
@@ -226,10 +224,9 @@ impl Plugin {
             self.note("Die Kamera dreht sich nicht mit. Das geht nur in der Innenansicht.");
         }
 
-        // Alt+P ist auch ein P, deshalb hat das Speichern Vorrang.
         if save_pressed {
             self.save();
-        } else if toggle_pressed && !save {
+        } else if toggle_pressed {
             let view = self.store.config.view(&self.truck);
             if view.is_none() && !self.pilot.at_display() && !self.pilot.is_moving() {
                 let key = self.store.config.save_key.clone();

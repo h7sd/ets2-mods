@@ -243,10 +243,15 @@ impl Game {
 
     /// Drückt eine Tastenkombination 80 Millisekunden lang.
     fn press(&mut self, keys: &[i32]) {
-        *KEYS.lock().unwrap() = keys.to_vec();
-        self.seconds(0.08);
+        self.hold(keys);
         KEYS.lock().unwrap().clear();
         self.seconds(0.02);
+    }
+
+    /// Ab jetzt sind genau diese Tasten unten.
+    fn hold(&mut self, keys: &[i32]) {
+        *KEYS.lock().unwrap() = keys.to_vec();
+        self.seconds(0.08);
     }
 
     fn look(&mut self, yaw: f64, pitch: f64) {
@@ -341,7 +346,10 @@ fn logged(text: &str) -> bool {
 }
 
 const P: i32 = 0x50;
+const SHIFT: i32 = 0x10;
+const CTRL: i32 = 0x11;
 const ALT: i32 = 0x12;
+const WINDOWS: i32 = 0x5B;
 
 fn drive(plugin: &Plugin, ini: &Path, order: Order, fps: f64) {
     println!("\n== {order:?}, {fps} Bilder pro Sekunde");
@@ -445,13 +453,47 @@ fn drive(plugin: &Plugin, ini: &Path, order: Order, fps: f64) {
     g.press(&[P]);
     g.seconds(1.8);
 
+    // Mit anderen Zusatztasten gehört das P einem anderen Programm. CabPlay pausiert mit Strg+Alt+P.
+    let (before, beeps, saved) = (g.turned, BEEPS.load(Relaxed), std::fs::read(ini).unwrap());
+    for others in [&[CTRL, ALT][..], &[CTRL], &[SHIFT], &[SHIFT, ALT], &[WINDOWS]] {
+        g.press(&[others, &[P]].concat());
+        // Die Zusatztasten gehen zuerst hoch, das P bleibt noch kurz unten.
+        g.hold(others);
+        g.hold(&[others, &[P]].concat());
+        g.hold(&[P]);
+        g.press(&[]);
+        g.seconds(0.3);
+        assert_eq!(g.turned, before, "{others:?} und P bewegt die Kamera");
+        assert_eq!(BEEPS.load(Relaxed), beeps, "{others:?} und P speichert");
+    }
+    assert!(std::fs::read(ini).unwrap() == saved, "Der gespeicherte Blick muss bleiben");
+
+    // Auch nach Alt+P darf das übrige P keine Fahrt auslösen.
+    g.press(&[P]);
+    g.seconds(1.8);
+    g.hold(&[ALT]);
+    g.hold(&[ALT, P]);
+    g.hold(&[P]);
+    g.press(&[]);
+    g.seconds(0.3);
+    assert_eq!(BEEPS.load(Relaxed), beeps + 1, "Alt+P speichert");
+    g.expect(-28.4, -15.2, true, "Alt zuerst losgelassen");
+    g.press(&[P]);
+    g.seconds(1.8);
+    g.expect(0.0, -7.0, false, "danach zurück auf die Straße");
+
     // Ein anderes Fenster ist vorne.
     IN_FRONT.store(false, Relaxed);
     let before = g.turned;
     g.press(&[P]);
     g.seconds(0.5);
     assert_eq!(g.turned, before, "Tippen in anderen Programmen");
+    g.hold(&[P]);
     IN_FRONT.store(true, Relaxed);
+    g.hold(&[P]);
+    g.press(&[]);
+    g.seconds(0.3);
+    assert_eq!(g.turned, before, "Das P kam noch aus dem anderen Programm");
 
     // Andere Taste, im laufenden Spiel eingestellt.
     let text = std::fs::read_to_string(ini).unwrap().replace("taste = P", "taste = F8").replace("zoom = ja", "zoom = nein");

@@ -38,6 +38,8 @@ extern "system" {
 const SHIFT: i32 = 0x10;
 const CTRL: i32 = 0x11;
 const ALT: i32 = 0x12;
+const LEFT_WINDOWS: i32 = 0x5B;
+const RIGHT_WINDOWS: i32 = 0x5C;
 
 /// Eine Taste, auf Wunsch zusammen mit Strg, Umschalt oder Alt.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,8 +82,27 @@ impl Combo {
         Ok(combo)
     }
 
-    pub fn is_held(&self) -> bool {
-        held(self.key) && (!self.ctrl || held(CTRL)) && (!self.shift || held(SHIFT)) && (!self.alt || held(ALT))
+    /// Sind genau die verlangten Zusatztasten unten? Strg+Alt+P ist nicht Alt+P, sondern gehört
+    /// einem anderen Programm. CabPlay pausiert damit zum Beispiel die Musik.
+    fn modifiers_fit(&self) -> bool {
+        let windows = held(LEFT_WINDOWS) || held(RIGHT_WINDOWS);
+        held(CTRL) == self.ctrl && held(SHIFT) == self.shift && held(ALT) == self.alt && !windows
+    }
+}
+
+/// Merkt sich von Bild zu Bild, ob eine Taste unten ist.
+#[derive(Default)]
+pub struct Button {
+    down: bool,
+}
+
+impl Button {
+    /// Geht die Taste in diesem Bild herunter? Die Zusatztasten zählen nur in diesem Moment.
+    /// Lässt man bei Alt+P zuerst Alt los, bleibt ein P übrig, das nicht als eigener Druck gilt.
+    pub fn pressed(&mut self, combo: Option<Combo>) -> bool {
+        let down = combo.is_some_and(|c| held(c.key));
+        let was_down = std::mem::replace(&mut self.down, down);
+        down && !was_down && combo.is_some_and(|c| c.modifiers_fit())
     }
 }
 

@@ -58,6 +58,10 @@ während das Spiel läuft.
 Nimm keine Taste, die im Spiel schon etwas tut. Das Spiel bekommt den Tastendruck trotzdem mit.
 **Ö** ist auf deutschen Tastaturen meist schon mit „Retarder erhöhen“ belegt.
 
+Es zählt nur genau die eingestellte Kombination. Mit **Strg+Alt+P** pausierst du in CabPlay die
+Musik, die Kamera und dein gespeicherter Blick bleiben dabei, wie sie sind. Für **Alt+P** nimmst du
+die linke Alt-Taste, denn AltGr ist auf deutschen Tastaturen dasselbe wie Strg+Alt.
+
 Liegt eine `navi-blick.ini` neben der DLL, gilt diese.
 
 ## Wenn etwas nicht klappt
@@ -75,8 +79,8 @@ Das Plugin schreibt in `Dokumente\Euro Truck Simulator 2\game.log.txt`. Such dor
 
 - Die Dreh- und Zoomrechnung stammt aus der Spielversion 1.62.3.3.
 - Ein Testprogramm (`examples/probefahrt.rs`) lädt die fertige DLL und verhält sich wie das Spiel.
-  Hin, zurück, Umkehren, Pause, Außenansicht, LKW-Wechsel und Tastenwechsel laufen dort bei 30, 60
-  und 165 Bildern pro Sekunde durch.
+  Hin, zurück, Umkehren, Pause, Außenansicht, LKW-Wechsel, Tastenwechsel und fremde
+  Tastenkombinationen laufen dort bei 30, 60 und 165 Bildern pro Sekunde durch.
 - **Im echten Spiel ist es noch nicht gelaufen**, auch nicht zusammen mit CabPlay oder in TruckersMP.
 
 ## Selbst bauen

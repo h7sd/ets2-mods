@@ -3,10 +3,10 @@
 
 [navi-blick]
 name = Navi-Blick
-version = 0.1.0
+version = 0.1.1
 art = plugin
 datei = navi_blick.dll
-sha256 = 41cbe736962280943416b8d75652205f4b55f09e37b68a12c655880d33c78faf
+sha256 = 638ea549e8f781dfbac7cc3d1d0b032ecbabab4213f5445c40ea4d03c2f21ab0
 seite = https://github.com/h7sd/ets2-mods/tree/main/navi-blick
 text.de = Taste P fährt die Kamera weich aufs Navi-Display und wieder zurück. Alt+P merkt sich den Blick für jeden LKW. Im echten Spiel noch nicht getestet.
 text.en = The P key moves the camera smoothly to the sat nav display and back. Alt+P remembers the view for each truck. Not yet tested in the real game.
