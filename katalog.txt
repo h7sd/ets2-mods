@@ -1,0 +1,33 @@
+# Liste für den Reiter „Online-Mods“ im ETS2 Save Manager.
+# Wie ein Eintrag aussieht, steht in der README.md.
+
+[navi-blick]
+name = Navi-Blick
+version = 0.1.0
+art = plugin
+datei = navi_blick.dll
+sha256 = 41cbe736962280943416b8d75652205f4b55f09e37b68a12c655880d33c78faf
+seite = https://github.com/h7sd/ets2-mods/tree/main/navi-blick
+text.de = Taste P fährt die Kamera weich aufs Navi-Display und wieder zurück. Alt+P merkt sich den Blick für jeden LKW. Im echten Spiel noch nicht getestet.
+text.en = The P key moves the camera smoothly to the sat nav display and back. Alt+P remembers the view for each truck. Not yet tested in the real game.
+text.fr = La touche P amène la caméra en douceur sur l'écran du GPS et retour. Alt+P mémorise la vue pour chaque camion. Pas encore testé dans le vrai jeu.
+text.es = La tecla P lleva la cámara suavemente a la pantalla del navegador y de vuelta. Alt+P guarda la vista de cada camión. Aún sin probar en el juego real.
+text.it = Il tasto P porta la telecamera dolcemente sul navigatore e ritorno. Alt+P memorizza la vista per ogni camion. Non ancora provato nel gioco reale.
+text.pl = Klawisz P płynnie kieruje kamerę na ekran nawigacji i z powrotem. Alt+P zapamiętuje widok dla każdej ciężarówki. Jeszcze nie sprawdzone w prawdziwej grze.
+text.nl = Met P gaat de camera vloeiend naar het navigatiescherm en terug. Alt+P onthoudt het beeld per truck. Nog niet getest in het echte spel.
+text.pt = A tecla P leva a câmera suavemente até a tela do GPS e de volta. Alt+P guarda a visão de cada caminhão. Ainda não testado no jogo real.
+text.tr = P tuşu kamerayı yumuşakça navigasyon ekranına götürür ve geri getirir. Alt+P her kamyon için görünümü kaydeder. Gerçek oyunda henüz denenmedi.
+
+[cabplay]
+name = CabPlay
+art = seite
+seite = https://github.com/Ku3rb1s/CabPlay
+text.de = Bringt Spotify, Radio, Navigation und deinen Auftrag auf das Display im LKW. Von Ku3rb1s, Download und Anleitung gibt es auf der Seite.
+text.en = Puts Spotify, radio, navigation and your job on the display in the truck. By Ku3rb1s, download and guide are on the page.
+text.fr = Affiche Spotify, la radio, la navigation et ta mission sur l'écran du camion. Par Ku3rb1s, téléchargement et mode d'emploi sur la page.
+text.es = Muestra Spotify, radio, navegación y tu encargo en la pantalla del camión. De Ku3rb1s, descarga e instrucciones en la página.
+text.it = Porta Spotify, radio, navigazione e il tuo incarico sullo schermo del camion. Di Ku3rb1s, download e guida sono nella pagina.
+text.pl = Wyświetla Spotify, radio, nawigację i twoje zlecenie na ekranie w ciężarówce. Autor: Ku3rb1s, plik i instrukcja są na stronie.
+text.nl = Zet Spotify, radio, navigatie en je opdracht op het scherm in de truck. Van Ku3rb1s, download en handleiding staan op de pagina.
+text.pt = Mostra Spotify, rádio, navegação e seu trabalho na tela do caminhão. De Ku3rb1s, download e instruções na página.
+text.tr = Spotify, radyo, navigasyon ve görevini kamyondaki ekrana getirir. Ku3rb1s tarafından, indirme ve kılavuz sayfada.
