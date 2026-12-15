@@ -1,0 +1,77 @@
+BESTANDEN  DLL lässt sich laden
+BESTANDEN  alle vier Einstiege des SDK sind da
+BESTANDEN  fremde SDK-Fassung wird abgelehnt
+BESTANDEN  anderes Spiel wird abgelehnt
+BESTANDEN  Eingabegerät angemeldet
+    [spurassistent] Spurassistent 0.1.1
+BESTANDEN  Telemetrie angemeldet
+BESTANDEN  Spielstart wird nicht aufgehalten, Karte lädt im Hintergrund
+BESTANDEN  Gerät lenkt ohne Tastenbelegung: spurassistent / steering (1 Eingang)
+    [spurassistent] LKW: Radstand 3.80 m, Hinterachse 2.40 m hinter dem Ursprung
+    [spurassistent] Auflieger: 7.8 m vom Zapfen bis zu den Achsen
+Strecke: blke hw 2 lanes 2m offset tmpl bei 63249/41822
+    [spurassistent] Karte gelesen: 186701 Straßenstücke, 69501 Kreuzungen, 372 Straßenarten, 1148 Sektoren, 0 unlesbar, 0 ohne Zuordnung
+    [spurassistent]      0.0 s  eingeschaltet  (bei 0/0, 0 km/h)
+BESTANDEN  Karte gelesen nach 1.9 s
+    [spurassistent]      0.0 s  lenkt  (bei 63250/41821, 80 km/h)
+BESTANDEN  100 s Autobahn mit der fertigen DLL, größte Abweichung 0.12 m
+BESTANDEN  DLL lenkt
+BESTANDEN  längste Rechenzeit in einem Bild: 0.93 ms
+    [spurassistent]    100.0 s  gibt ab: LKW wurde versetzt  (bei -50586/4318, 80 km/h)
+    [spurassistent]    100.2 s  lenkt  (bei -50581/4320, 80 km/h)
+BESTANDEN  übernimmt nach einem Ortswechsel neu
+    [spurassistent]    107.0 s  gibt ab: Blinker an  (bei -50440/4371, 80 km/h)
+BESTANDEN  Blinker: Lenkung abgegeben nach 0.52 s
+    [spurassistent]    109.0 s  lenkt  (bei -50398/4387, 80 km/h)
+BESTANDEN  übernimmt danach von selbst wieder
+    [spurassistent]    113.5 s  gibt ab: du bremst  (bei -50304/4421, 80 km/h)
+BESTANDEN  Bremse: Lenkung abgegeben nach 0.52 s
+    [spurassistent]    115.5 s  lenkt  (bei -50262/4436, 80 km/h)
+    [spurassistent]    120.0 s  gelernt: Einschlag 0.700, Untersteuern 0.00083
+BESTANDEN  übernimmt auch danach wieder
+    [spurassistent]    120.0 s  gibt ab: LKW wurde versetzt  (bei -72588/42923, 80 km/h)
+BESTANDEN  übernimmt nicht, während der LKW aus der Kurve fährt
+    [spurassistent]    123.2 s  lenkt  (bei -72584/42924, 80 km/h)
+BESTANDEN  übernimmt in einer Kurve, in der die Person lenkt, größte Abweichung 0.16 m
+BESTANDEN  hält danach die Kurve, größte Abweichung 0.01 m
+    [spurassistent]    131.5 s  gibt ab: Blinker an  (bei -72400/42920, 80 km/h)
+GEMESSEN   Blinker in einer Kurve mit 624 m Radius, niemand lenkt: Räder nach 2.1 s an der Linie
+    [spurassistent]    135.2 s  lenkt  (bei -50555/4330, 80 km/h)
+BESTANDEN  übernimmt auf gerader Strecke wieder
+    [spurassistent]    140.7 s  gibt ab: du lenkst selbst  (bei -50440/4371, 80 km/h)
+BESTANDEN  Lenkrad: Lenkung abgegeben nach 0.27 s
+    [spurassistent]    142.4 s  lenkt  (bei -50555/4330, 80 km/h)
+BESTANDEN  Strg+F8, Strg zuerst losgelassen: schaltet nicht um
+BESTANDEN  Alt+F8, Alt zuerst losgelassen: schaltet nicht um
+BESTANDEN  Umschalt+F8, Umschalt zuerst losgelassen: schaltet nicht um
+BESTANDEN  Windows+F8, Windows zuerst losgelassen: schaltet nicht um
+BESTANDEN  Strg+F8, F8 zuerst losgelassen: schaltet nicht um
+BESTANDEN  F8 beim Zurückwechseln ins Spiel gehalten: schaltet nicht um
+BESTANDEN  dasselbe, wenn das Spiel im Hintergrund keine Bilder zeichnet
+BESTANDEN  lenkt bei alldem weiter
+    [spurassistent]    150.5 s  ausgeschaltet  (bei -50387/4391, 80 km/h)
+BESTANDEN  F8 allein schaltet aus, auch lange gehalten nur einmal
+    [spurassistent]    151.5 s  eingeschaltet  (bei -50365/4399, 80 km/h)
+    [spurassistent]    151.5 s  lenkt  (bei -50365/4399, 80 km/h)
+BESTANDEN  F8 noch einmal schaltet wieder ein
+    [spurassistent]    152.6 s  gibt ab: LKW wurde versetzt  (bei -50586/4318, 80 km/h)
+    [spurassistent]    152.9 s  lenkt  (bei -50581/4320, 80 km/h)
+BESTANDEN  lenkt wieder, bevor die Pause kommt
+    [spurassistent]    159.6 s  gibt ab: Spiel pausiert  (bei -50440/4371, 80 km/h)
+BESTANDEN  Pause: Lenkung sofort auf null
+    [spurassistent] beendet
+    [spurassistent] Spurassistent 0.1.1
+BESTANDEN  lässt sich im laufenden Spiel neu starten
+    [spurassistent] Karte gelesen: 186701 Straßenstücke, 69501 Kreuzungen, 372 Straßenarten, 1148 Sektoren, 0 unlesbar, 0 ohne Zuordnung
+    [spurassistent]      0.0 s  eingeschaltet  (bei -50440/4371, 80 km/h)
+BESTANDEN  F8 beim Start schon gehalten: schaltet nicht um
+    [spurassistent] beendet
+    [spurassistent] Spurassistent 0.1.1
+    [spurassistent] Karte gelesen: 186701 Straßenstücke, 69501 Kreuzungen, 372 Straßenarten, 1148 Sektoren, 0 unlesbar, 0 ohne Zuordnung
+    [spurassistent]      0.0 s  eingeschaltet  (bei -50430/4375, 80 km/h)
+BESTANDEN  Strg+F8 als eigene Taste eingestellt: schaltet nur mit Strg
+    [spurassistent] beendet
+BESTANDEN  DLL sauber entladen
+BESTANDEN  Aufzeichnung geschrieben, 1370 Zeilen
+
+Alles bestanden

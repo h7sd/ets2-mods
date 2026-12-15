@@ -18,6 +18,23 @@ text.nl = Met P gaat de camera vloeiend naar het navigatiescherm en terug. Alt+P
 text.pt = A tecla P leva a câmera suavemente até a tela do GPS e de volta. Alt+P guarda a visão de cada caminhão. Ainda não testado no jogo real.
 text.tr = P tuşu kamerayı yumuşakça navigasyon ekranına götürür ve geri getirir. Alt+P her kamyon için görünümü kaydeder. Gerçek oyunda henüz denenmedi.
 
+[spurassistent]
+name = Spurassistent
+version = 0.1.1
+art = plugin
+datei = spurassistent.dll
+sha256 = 4fc9c87358cbad10f99b26ecbbc8924dfa2fa4081693fe560883340034e81856
+seite = https://github.com/h7sd/ets2-mods/tree/main/spurassistent
+text.de = Hält den LKW in der Spurmitte, F8 schaltet ihn ein und aus. Den Assistenten des Spiels vorher ausschalten. Nicht für TruckersMP. Im echten Spiel noch nicht getestet.
+text.en = Keeps the truck in the middle of the lane, F8 turns it on and off. Turn off the game's own assistant first. Not for TruckersMP. Not yet tested in the real game.
+text.fr = Garde le camion au milieu de la voie, F8 l'active et le désactive. Désactive d'abord l'assistant du jeu. Pas pour TruckersMP. Pas encore testé dans le vrai jeu.
+text.es = Mantiene el camión en el centro del carril, F8 lo activa y desactiva. Desactiva antes el asistente del juego. No apto para TruckersMP. Aún sin probar en el juego real.
+text.it = Tiene il camion al centro della corsia, F8 lo attiva e disattiva. Prima disattiva l'assistente del gioco. Non per TruckersMP. Non ancora provato nel gioco reale.
+text.pl = Utrzymuje ciężarówkę na środku pasa, F8 włącza go i wyłącza. Najpierw wyłącz asystenta z gry. Nie dla TruckersMP. Jeszcze nie sprawdzone w prawdziwej grze.
+text.nl = Houdt de truck in het midden van de rijstrook, F8 zet hem aan en uit. Zet eerst de assistent van het spel uit. Niet voor TruckersMP. Nog niet getest in het echte spel.
+text.pt = Mantém o caminhão no meio da faixa, F8 liga e desliga. Desligue antes o assistente do jogo. Não use no TruckersMP. Ainda não testado no jogo real.
+text.tr = Kamyonu şeridin ortasında tutar, F8 ile açılır ve kapanır. Önce oyunun kendi asistanını kapat. TruckersMP için değildir. Gerçek oyunda henüz denenmedi.
+
 [realistic-start-physics]
 name = Realistic Start & Clutch Physics
 version = 0.1.0-alpha

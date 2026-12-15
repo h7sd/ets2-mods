@@ -1,0 +1,27 @@
+[package]
+name = "spurassistent"
+version = "0.1.1"
+edition = "2021"
+description = "Eigener Spurhalteassistent für Euro Truck Simulator 2 (SCS-SDK-Plugin)"
+
+[lib]
+# cdylib: die DLL fürs Spiel. rlib: derselbe Code für Simulation und Probelauf.
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "simulation"
+path = "src/bin/simulation.rs"
+
+[[bin]]
+name = "probelauf"
+path = "src/bin/probelauf.rs"
+
+[dependencies]
+miniz_oxide = "0.8"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+# Kein panic = "abort": Ein Fehler im Plugin darf das Spiel nicht mitreißen.
