@@ -7,6 +7,8 @@ Mods für Euro Truck Simulator 2. Der
 | Mod | Was er macht | Stand |
 | --- | --- | --- |
 | [Navi-Blick](navi-blick) | Eine Taste fährt die Kamera weich aufs Navi-Display und wieder zurück. | 0.1.0, im echten Spiel noch nicht getestet |
+| [Realistic Start & Clutch Physics](realistic-start-physics) | Weniger Drehmoment bei niedriger Drehzahl, für ein schwereres Anfahren. | 0.1.0-alpha, Testversion |
+| [RSP Anfahren](rsp-anfahren) | Die Kupplung greift beim Schleifen schwächer. | 0.3, Testversion |
 | [CabPlay](https://github.com/Ku3rb1s/CabPlay) | Bringt Spotify, Radio und Navigation auf das Display im LKW. | Von Ku3rb1s. Hier steht nur der Link. |
 
 Die fertigen Dateien liegen unter [Releases](https://github.com/h7sd/ets2-mods/releases/tag/mods).

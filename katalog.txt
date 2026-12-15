@@ -18,6 +18,40 @@ text.nl = Met P gaat de camera vloeiend naar het navigatiescherm en terug. Alt+P
 text.pt = A tecla P leva a câmera suavemente até a tela do GPS e de volta. Alt+P guarda a visão de cada caminhão. Ainda não testado no jogo real.
 text.tr = P tuşu kamerayı yumuşakça navigasyon ekranına götürür ve geri getirir. Alt+P her kamyon için görünümü kaydeder. Gerçek oyunda henüz denenmedi.
 
+[realistic-start-physics]
+name = Realistic Start & Clutch Physics
+version = 0.1.0-alpha
+art = mod
+datei = Realistic_Start_Physics_0.1.0_alpha.scs
+sha256 = d63425805e1f2957353f3f3a65b707ba1248d2d22f49b99c7becce0e17e0e2b2
+seite = https://github.com/h7sd/ets2-mods/tree/main/realistic-start-physics
+text.de = Weniger Drehmoment bei niedriger Drehzahl, damit Gang und Gas beim Anfahren mehr zählen. Für 43 Motoren von DAF, MAN, Mercedes, Scania und Volvo. Testversion.
+text.en = Less torque at low revs, so gear and throttle matter more when pulling away. For 43 engines by DAF, MAN, Mercedes, Scania and Volvo. Test version.
+text.fr = Moins de couple à bas régime : le rapport et l'accélérateur comptent davantage au démarrage. Pour 43 moteurs DAF, MAN, Mercedes, Scania et Volvo. Version de test.
+text.es = Menos par a bajas revoluciones, para que la marcha y el acelerador cuenten más al arrancar. Para 43 motores de DAF, MAN, Mercedes, Scania y Volvo. Versión de prueba.
+text.it = Meno coppia ai bassi regimi, così marcia e acceleratore contano di più in partenza. Per 43 motori DAF, MAN, Mercedes, Scania e Volvo. Versione di prova.
+text.pl = Mniejszy moment przy niskich obrotach, więc bieg i gaz mają większe znaczenie przy ruszaniu. Dla 43 silników DAF, MAN, Mercedes, Scania i Volvo. Wersja testowa.
+text.nl = Minder koppel bij lage toeren, zodat versnelling en gas bij het wegrijden meer tellen. Voor 43 motoren van DAF, MAN, Mercedes, Scania en Volvo. Testversie.
+text.pt = Menos torque em baixa rotação, para que a marcha e o acelerador contem mais na arrancada. Para 43 motores DAF, MAN, Mercedes, Scania e Volvo. Versão de teste.
+text.tr = Düşük devirde daha az tork, böylece kalkışta vites ve gaz daha önemli. DAF, MAN, Mercedes, Scania ve Volvo'nun 43 motoru için. Deneme sürümü.
+
+[rsp-anfahren]
+name = RSP Anfahren
+version = 0.3
+art = mod
+datei = RSP_Anfahren_0.3.scs
+sha256 = 58d5f3bf2021439effa45d5d161c824b78f09e1f68c7c3403ba63a23bb5d17dd
+seite = https://github.com/h7sd/ets2-mods/tree/main/rsp-anfahren
+text.de = Die Kupplung greift beim Schleifen schwächer. Für Kupplungspedal und H-Schaltung. Verträgt sich nicht mit anderen Mods, die die Physik ändern. Testversion.
+text.en = The clutch grips less while slipping. For clutch pedal and H-shifter. Does not work together with other mods that change the physics. Test version.
+text.fr = L'embrayage accroche moins quand il patine. Pour pédale d'embrayage et levier en H. Incompatible avec d'autres mods qui modifient la physique. Version de test.
+text.es = El embrague agarra menos mientras patina. Para pedal de embrague y cambio en H. No es compatible con otros mods que cambian la física. Versión de prueba.
+text.it = La frizione fa meno presa mentre slitta. Per pedale della frizione e cambio a H. Non compatibile con altre mod che cambiano la fisica. Versione di prova.
+text.pl = Sprzęgło słabiej łapie podczas poślizgu. Dla pedału sprzęgła i skrzyni H. Nie działa razem z innymi modami zmieniającymi fizykę. Wersja testowa.
+text.nl = De koppeling grijpt minder tijdens het slippen. Voor koppelingspedaal en H-schakeling. Werkt niet samen met andere mods die de fysica wijzigen. Testversie.
+text.pt = A embreagem pega menos enquanto patina. Para pedal de embreagem e câmbio em H. Não funciona com outros mods que alteram a física. Versão de teste.
+text.tr = Debriyaj kayarken daha az tutar. Debriyaj pedalı ve H vites için. Fiziği değiştiren başka modlarla birlikte çalışmaz. Deneme sürümü.
+
 [cabplay]
 name = CabPlay
 art = seite
