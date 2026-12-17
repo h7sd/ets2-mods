@@ -20,10 +20,10 @@ text.tr = P tuşu kamerayı yumuşakça navigasyon ekranına götürür ve geri 
 
 [spurassistent]
 name = Spurassistent
-version = 0.1.2
+version = 0.1.3
 art = plugin
 datei = spurassistent.dll
-sha256 = a7825f615e53c756f8cb35fe019cfc2e81dfe3f19717cd91ee747207b3b40e6a
+sha256 = 96de4a633adb316a837e9589bb2afd6d3aebe48545839f88c43959ab215fde0c
 seite = https://github.com/h7sd/ets2-mods/tree/main/spurassistent
 text.de = Hält den LKW in der Spurmitte, F8 schaltet ihn ein und aus. Den Assistenten des Spiels vorher ausschalten. Nicht für TruckersMP. Im echten Spiel noch nicht getestet.
 text.en = Keeps the truck in the middle of the lane, F8 turns it on and off. Turn off the game's own assistant first. Not for TruckersMP. Not yet tested in the real game.

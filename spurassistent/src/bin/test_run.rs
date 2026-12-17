@@ -4,8 +4,8 @@
 //! Usage: test_run <DLL> <game folder> <empty work folder>
 
 use spurassistent::archive::Game;
-use spurassistent::vehicle::{Drive, Truck, Rng, DT};
-use spurassistent::road_map::{load_map, RoadNet, LaneNr};
+use spurassistent::vehicle::{Drive, Truck, Rng, DT, Wheel};
+use spurassistent::road_map::{load_map, RoadNet, LaneNr, Point};
 use spurassistent::sdk::*;
 use spurassistent::lane::{Route, RouteEnd};
 use std::cell::RefCell;
@@ -174,13 +174,21 @@ struct Run {
     brake: f64,
     indicator: bool,
     plugin: f64,
+    /// Nobody holds the steering wheel, only its force feedback moves it
+    released: Option<Wheel>,
+    /// The game does not accept the steering of the DLL
+    deaf: bool,
     longest_frame: Duration,
 }
 
 impl Run {
     fn frame(&mut self) {
+        if let Some(w) = self.released.filter(|_| self.plugin != 0.0) {
+            self.hand = w.turn(self.hand, self.trip.steering, self.trip.speed, DT);
+        }
+        let accepted = if self.deaf { 0.0 } else { self.plugin };
         let f = &self.trip;
-        let input_value = (self.hand + self.plugin).clamp(-1.0, 1.0);
+        let input_value = (self.hand + accepted).clamp(-1.0, 1.0);
         let m = f.measurement(input_value, &mut self.chance);
         let u = std::f64::consts::TAU;
         self.secs += (DT * 1e6) as u64;
@@ -201,7 +209,8 @@ impl Run {
         event(EVENT_FRAME_END, std::ptr::null());
         self.plugin = -fetch_steering();
         self.longest_frame = self.longest_frame.max(t.elapsed());
-        self.trip.step((self.hand + self.plugin).clamp(-1.0, 1.0), 0.0);
+        let accepted = if self.deaf { 0.0 } else { self.plugin };
+        self.trip.step((self.hand + accepted).clamp(-1.0, 1.0), 0.0);
     }
 }
 
@@ -334,6 +343,8 @@ fn main() {
         brake: 0.0,
         indicator: false,
         plugin: 0.0,
+        released: None,
+        deaf: false,
         longest_frame: Duration::ZERO,
     };
     // Wait until the map is there. Until then the game is paused, so no driving time passes.
@@ -351,16 +362,19 @@ fn main() {
     let measure = |l: &mut Run, seconds: f64| {
         let mut route = Route::begin(&net, &l.trip.pos, l.trip.heading).expect("lane");
         let mut largest: f64 = 0.0;
-        for i in 0..(seconds / DT) as usize {
+        let mut steers_for = 0;
+        for _ in 0..(seconds / DT) as usize {
+            steers_for += (l.plugin != 0.0) as usize;
             // The person keeps steering until the assistant has taken over, and then lets go
-            if i > 36 {
+            if steers_for > 24 && l.released.is_none() {
                 l.hand *= (-DT / 0.15f64).exp();
             }
             l.frame();
             let rear = l.trip.place(l.trip.truck.dims.rear_axle);
             route.lengthen(&net, &rear, 100.0);
             let g = route.position(&rear);
-            l.trip.pos.y = route.support_points()[(g.s / 2.0) as usize].y;
+            let points = route.support_points();
+            l.trip.pos.y = points[((g.s / 2.0) as usize).min(points.len() - 1)].y;
             largest = largest.max(g.left.abs());
         }
         largest
@@ -479,6 +493,63 @@ fn main() {
     p.expect_true(n == 1 && l.plugin == 0.0, "F8 alone switches off, only once even if held for long");
     let n = press(&mut l, &[(&[F8], true, 4), (&[], true, 60)]);
     p.expect_true(n == 1 && l.plugin != 0.0, "F8 once more switches on again");
+
+    // Released steering wheel with force feedback, as recorded in the game with a Logitech G923: it stands beside
+    // the centre and turns against the steering in bends. None of that is an intervention.
+    let count = |what: &str| host(|w| w.messages.iter().filter(|m| m.contains(what)).count());
+    let ended = || count("hands over") + count("switched off");
+    relocate(&mut l, start);
+    let previous = ended();
+    for (force, rest) in [(1.2, 0.014), (1.4, -0.025), (0.6, 0.03)] {
+        l.released = Some(Wheel { force, rest });
+        let d = measure(&mut l, 30.0);
+        p.expect_true(
+            ended() == previous && l.plugin != 0.0 && d < 0.8,
+            &format!("released wheel (force {force}, {rest} beside the centre): keeps steering for 30 s, largest deviation {d:.2} m"),
+        );
+    }
+    // But a person who turns the wheel has to win, with and against the bend
+    for direction in [1.0, -1.0] {
+        l.released = None;
+        relocate(&mut l, curve);
+        l.released = Some(Wheel::G923);
+        measure(&mut l, 2.0);
+        l.released = None;
+        let side = direction * l.plugin.signum();
+        let (from, mut n) = (l.hand, 0);
+        let steering = host(|w| w.messages.len());
+        while n < 300 && !host(|w| w.messages[steering..].iter().any(|m| m.contains("you are steering"))) {
+            l.hand += side * 0.15 * DT;
+            l.frame();
+            n += 1;
+        }
+        let way = (l.hand - from).abs();
+        p.expect_true(
+            n < 60 && way < 0.1,
+            &format!("person steers {} the bend: hands over after {:.2} s and {way:.2} of the steering wheel", if direction > 0.0 { "with" } else { "against" }, n as f64 * DT),
+        );
+    }
+    // Moving out of the lane, for example while the person is changing lanes
+    l.released = None;
+    l.hand = 0.0;
+    let (pos, w) = net.bend(straight).point_at(0.5);
+    let beside = Point { x: pos.x - w.cos() * 0.5, y: pos.y, z: pos.z + w.sin() * 0.5 };
+    l.trip = Drive::new(Truck::normal(), beside, w + 0.04, 80.0 / 3.6);
+    let previous = count("s  steering");
+    (0..60).for_each(|_| l.frame());
+    p.expect_true(count("s  steering") == previous, "truck leaving the lane: does not take over");
+
+    // If the game really does not accept the steering, it has to notice and switch off in the end
+    l.deaf = true;
+    let previous = count("switched off: the game does not accept");
+    let mut attempts = 0;
+    while attempts < 8 && count("switched off: the game does not accept") == previous {
+        relocate(&mut l, curve);
+        attempts += 1;
+    }
+    p.expect_true((3..8).contains(&attempts), &format!("game ignores the steering: switches off after {attempts} attempts"));
+    l.deaf = false;
+    press(&mut l, &[(&[F8], true, 4)]);
 
     // Pause while steering
     relocate(&mut l, straight);

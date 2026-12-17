@@ -4,7 +4,7 @@
 //! Usage: simulation <game folder> <output folder> [number of random trips]
 
 use spurassistent::archive::Game;
-use spurassistent::vehicle::{Drive, Truck, Rng, DT};
+use spurassistent::vehicle::{Drive, Truck, Rng, Wheel, DT};
 use spurassistent::road_map::{load_map, norm, RoadNet, Point, LaneNr};
 use spurassistent::controller::{Assistant, Settings, Event, Reason, State};
 use spurassistent::lane::{Route, RouteEnd};
@@ -58,8 +58,6 @@ enum Disturbance {
     Nothing,
     /// The force feedback turns the released steering wheel along by this share
     WheelDrifts(f64),
-    /// In the steering input the game only reports the steering wheel, not the assistant
-    ShareNotReported,
     /// The game reads the input irregularly, on average only in this share of the telemetry frames.
     /// According to the SDK the telemetry comes with every physics step, the input is read with every drawn
     /// frame.
@@ -70,6 +68,7 @@ enum Disturbance {
 
 struct Plan {
     disturbance: Disturbance,
+    wheel: Wheel,
     dt: f64,
     truck: Truck,
     config: Settings,
@@ -86,6 +85,7 @@ impl Plan {
     fn new(highest_kmh: f64, reach: f64) -> Self {
         Plan {
             disturbance: Disturbance::Nothing,
+            wheel: Wheel::G923,
             dt: DT,
             truck: Truck::normal(),
             config: Settings::default(),
@@ -142,14 +142,13 @@ fn drive(net: &RoadNet, start: LaneNr, ab: f64, plan: &Plan, z: &mut Rng) -> Opt
     while e.metres < plan.reach && secs < 1200.0 {
         // The person holds the bend until the assistant takes over, and then lets go of the steering wheel
         if steering_since > 0.3 && !(matches!(plan.disturbance, Disturbance::WheelDrifts(_)) && steering_since > 1.5) {
-            hand *= (-dt / 0.15f64).exp();
+            hand = plan.wheel.turn(hand, f.steering, f.speed, dt);
         }
         if let (Disturbance::WheelDrifts(part), true) = (plan.disturbance, steering_since > 1.5) {
             hand += (part * steering - hand) * (dt / 0.8);
         }
-        let reported = if plan.disturbance == Disturbance::ShareNotReported { 0.0 } else { applied };
         // The feedback also arrives a few frames later
-        feedback.push_back(reported);
+        feedback.push_back(applied);
         let reported = if feedback.len() > plan.truck.delay { feedback.pop_front().unwrap() } else { 0.0 };
         let mut m = f.measurement(reported + hand, z);
         m.brake = brake;
@@ -384,6 +383,7 @@ fn main() {
             let nr = random_lane(&net, &mut z, kind);
             let mut plan = Plan::new(kmh, 2500.0);
             plan.truck = Truck::random(&mut z);
+            plan.wheel = Wheel { force: z.between(0.0, 1.4), rest: z.between(-0.02, 0.02) };
             plan.offset = z.between(-0.7, 0.7);
             plan.oblique = z.between(-0.03, 0.03);
             let seed = z.0;
@@ -395,7 +395,7 @@ fn main() {
                 continue;
             };
             trips += 1;
-            if (matches!(e.end, Some(Reason::LeftLane | Reason::Steer)) || e.middle.share(1.0) > 1.0) && loud > 0 {
+            if (matches!(e.end, Some(Reason::LeftLane | Reason::Steer | Reason::SteeringHasNoEffect)) || e.middle.share(1.0) > 1.0) && loud > 0 {
                 loud -= 1;
                 println!("\n== {name} steer ratio {:.2} slip {:.4}/{:.4} delay {} lag {:.2} wheelbase {:.1}", plan.truck.steer_ratio, plan.truck.slip_front, plan.truck.slip_rear, plan.truck.delay, plan.truck.lag, plan.truck.dims.wheelbase());
                 plan.loud = true;
@@ -438,7 +438,7 @@ fn main() {
     // Disturbances
     let _ = writeln!(report, "## Disturbances\n\n{n} trips each on motorways and country roads.\n", n = number / 5);
     let _ = writeln!(report, "| Case | km | Centre 99 % | Centre largest | Steering changes/min | End |\n|---|---|---|---|---|---|");
-    let cases: [(&str, Disturbance, f64, f64); 11] = [
+    let cases: [(&str, Disturbance, f64, f64); 10] = [
         ("30 frames per second", Disturbance::Nothing, 1.0 / 30.0, 1.0),
         ("144 frames per second", Disturbance::Nothing, 1.0 / 144.0, 1.0),
         ("Input only at every 2nd physics step", Disturbance::ReadRate(0.5), DT, 1.0),
@@ -448,7 +448,6 @@ fn main() {
         ("Steering wheel turns 30 % along", Disturbance::WheelDrifts(0.3), DT, 1.0),
         ("Steering wheel turns 30 % against", Disturbance::WheelDrifts(-0.3), DT, 1.0),
         ("Steering wheel turns along fully", Disturbance::WheelDrifts(1.0), DT, 1.0),
-        ("Game does not report the share", Disturbance::ShareNotReported, DT, 1.0),
         ("Game ignores the steering", Disturbance::SteeringIgnored, DT, 1.0),
     ];
     for (name, disturbance, dt, stiffness) in cases {
@@ -461,6 +460,7 @@ fn main() {
                 let nr = random_lane(&net, &mut z, kind);
                 let mut plan = Plan::new(kmh, 2000.0);
                 plan.truck = Truck::random(&mut z);
+                plan.wheel = Wheel { force: z.between(0.0, 1.4), rest: z.between(-0.02, 0.02) };
                 (plan.disturbance, plan.dt, plan.config.stiffness) = (disturbance, dt, stiffness);
                 let Some(mut e) = drive(&net, nr, 0.5, &plan, &mut z) else { continue };
                 n += 1;

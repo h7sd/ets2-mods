@@ -175,9 +175,8 @@ impl Learned {
         (self.ab / self.aa).clamp(0.0, 0.004)
     }
 
-    /// `missing` is the own steering share in case the game does not report it in the input
-    fn learn(&mut self, m: &Measurement, wheelbase: f64, missing: f64) {
-        self.input += (m.steering_input + missing - self.input) * (1.0 - (-m.dt / 0.12).exp());
+    fn learn(&mut self, m: &Measurement, wheelbase: f64) {
+        self.input += (m.steering_input - self.input) * (1.0 - (-m.dt / 0.12).exp());
         let u = self.input;
         if u.abs() > 0.004 && m.wheel_angle.is_finite() && m.wheel_angle * u > 0.0 {
             let v = (-m.dt / 20.0).exp();
@@ -215,20 +214,29 @@ pub struct Assistant {
     /// zero position of the steering wheel, follows slowly
     rest_position: f64,
     person: f64,
-    /// Is the own share contained in the reported steering input? Plus the sums that show this.
-    visible: bool,
     /// Measured delay in frames, plus the remaining movement of the person for every possible delay
     delay: Option<usize>,
     restlessness: [f64; DELAY_MAX],
     remainders: Option<[f64; DELAY_MAX]>,
     moved: f64,
     since_takeover: f64,
-    gg: f64,
-    ge: f64,
     steering_since: f64,
+    /// Steering the truck should have in total, with the steering wheel included
+    wanted: f64,
+    /// Seconds for which the truck has not been following that
     no_effect: f64,
+    /// Takeovers in a row in which the game did not accept the steering
+    failed: u32,
     integral: f64,
     beside: f64,
+    /// Largest own steering of the last moments to the left and to the right
+    load: [f64; 2],
+    /// By this much the force feedback has turned the released steering wheel
+    push: f64,
+    /// Metres to the left of the lane centre in the last frame
+    left: f64,
+    /// Distance to the lane centre at the last look and the time since then
+    probe: Option<(f64, f64)>,
     calm_since: f64,
     warned: Option<Reason>,
     speed_warned: f64,
@@ -254,18 +262,21 @@ impl Assistant {
             sent: VecDeque::new(),
             rest_position: 0.0,
             person: 0.0,
-            visible: true,
             delay: None,
             restlessness: [0.0; DELAY_MAX],
             remainders: None,
             moved: 0.0,
             since_takeover: 0.0,
-            gg: 2e-4,
-            ge: 2e-4,
             steering_since: 0.0,
+            wanted: 0.0,
             no_effect: 0.0,
+            failed: 0,
             integral: 0.0,
             beside: 0.0,
+            load: [0.0; 2],
+            push: 0.0,
+            left: 0.0,
+            probe: None,
             calm_since: 0.0,
             warned: None,
             speed_warned: 0.0,
@@ -299,6 +310,7 @@ impl Assistant {
         if self.state == State::Off {
             self.state = State::Ready;
             self.guard = None;
+            self.failed = 0;
             self.calm_since = 10.0;
             Event::SwitchedOn
         } else {
@@ -319,6 +331,9 @@ impl Assistant {
         self.steering = 0.0;
         self.sent.clear();
         self.remainders = None;
+        self.load = [0.0; 2];
+        self.push = 0.0;
+        self.probe = None;
         self.calm_since = 0.0;
         self.last_pos = None;
         self.last_rear_axle = None;
@@ -331,6 +346,8 @@ impl Assistant {
         self.route = None;
         self.integral = 0.0;
         self.beside = 0.0;
+        self.left = 0.0;
+        self.probe = None;
         self.calm_since = 0.0;
         self.warned = None;
         self.search_pause = 0.0;
@@ -338,26 +355,14 @@ impl Assistant {
         Event::HandedOver(reason)
     }
 
-    /// Separates the share of the person from what the assistant itself has sent. The game processes sent
-    /// values a few frames later; how many is measured while driving.
+    /// Separates the share of the person from what the assistant itself has sent. The steering input reported by
+    /// the game contains both (recorded in the game on 15 December 2026). The game processes sent values a few
+    /// frames later; how many is measured while driving.
     fn determine_person(&mut self, m: &Measurement, dt: f64) {
-        // Shortly after the takeover the person lets go of the steering wheel, that would distort both
-        // measurements here
+        // Shortly after the takeover the person lets go of the steering wheel, that would distort the
+        // measurement here
         self.since_takeover = if self.state == State::Steers { self.since_takeover + dt } else { 0.0 };
         let calm = self.since_takeover > 2.0;
-        // Whether the game reports the own share in its steering input at all is not documented anywhere.
-        // That is why it is checked while driving.
-        if let Some(&g) = self.sent.get(self.sent.len().saturating_sub(3)).filter(|_| calm) {
-            let v = (-dt / 60.0).exp();
-            self.gg = self.gg * v + g * g * dt;
-            self.ge = self.ge * v + g * m.steering_input * dt;
-            let r = self.ge / self.gg;
-            self.visible = if self.visible { r > 0.3 } else { r > 0.7 };
-        }
-        if !self.visible {
-            self.person = m.steering_input;
-            return;
-        }
         let n = self.sent.len();
         let mut remainders = [m.steering_input; DELAY_MAX];
         for (i, r) in remainders.iter_mut().enumerate().take(n) {
@@ -410,9 +415,9 @@ impl Assistant {
     pub fn step(&mut self, m: &Measurement, net: &RoadNet) -> Output {
         let dt = m.dt.clamp(0.0, 0.1);
         let mut event = None;
+        self.speed_warned -= dt;
         self.determine_person(m, dt);
-        let missing = if self.visible { 0.0 } else { self.sent.back().copied().unwrap_or(0.0) };
-        self.learned.learn(&Measurement { dt, ..*m }, self.dims.wheelbase(), missing);
+        self.learned.learn(&Measurement { dt, ..*m }, self.dims.wheelbase());
 
         // Jump in the world: ferry, towing, quick travel
         let relocated = self.last_pos.is_some_and(|o| o.distance(&m.pos) > 5.0 + m.speed.abs() * 0.3);
@@ -440,10 +445,16 @@ impl Assistant {
             let reason = intervention.or_else(|| self.limits(m));
             if let Some(g) = reason {
                 // If the person keeps steering in the same direction, the transition may be a little softer
-                let along = (self.person - self.rest_position) * self.steering > 0.0;
+                let along = (self.person - self.rest_position - self.push) * self.steering > 0.0;
                 let duration = match g {
                     Reason::Steer if !along => 0.25,
                     _ => 0.5,
+                };
+                // Single failures can have other causes, only several in a row count
+                self.failed = match g {
+                    Reason::SteeringHasNoEffect => self.failed + 1,
+                    _ if self.since_takeover > 5.0 => 0,
+                    _ => self.failed,
                 };
                 event = Some(self.hand_over(g, duration));
             }
@@ -463,6 +474,7 @@ impl Assistant {
             route.lengthen(net, &rear, reach);
             let l = route.position(&rear);
             position = Some(l);
+            self.left = l.left;
             let (u, e) = self.steer(m, &l, dt);
             goal = u;
             event = event.or(e);
@@ -503,32 +515,38 @@ impl Assistant {
             return Some(Reason::Brake);
         }
         let threshold = self.threshold(m.speed);
+
+        // In bends the force feedback turns a released steering wheel against the steering of the assistant,
+        // in a recorded trip until about half of it was left. That is not an intervention. Afterwards friction
+        // holds the wheel there for a moment.
+        let sent = self.sent.back().copied().unwrap_or(0.0);
+        let fade = (-dt / 1.2).exp();
+        self.load = [(self.load[0] * fade).max(sent), (self.load[1] * fade).max(-sent)];
+        let part = (0.70 * m.speed / 14.0).clamp(0.3, 0.70);
+        // But whoever steers back a truck that is far beside the lane centre is a person
+        let towards = |helps: bool| if helps && self.left.abs() > 0.7 { 0.15 } else { part };
+        let (right, left) = (towards(self.left > 0.0) * self.load[0], towards(self.left < 0.0) * self.load[1]);
+        let push = (self.person - self.rest_position).clamp(-right, left);
+        self.push += (push - self.push) * (1.0 - (-dt / 0.06).exp());
+        let person = self.person - push;
+
         // The steering wheel can drift slowly because of its force feedback without anybody steering. That
         // is why the rest position follows slowly, but only a short way.
         let k = 1.0 - (-dt / 1.5).exp();
-        if self.rest_position * self.person >= 0.0 && self.person.abs() < self.rest_position.abs() {
+        if self.rest_position * person >= 0.0 && person.abs() < self.rest_position.abs() {
             // If you let go of the steering wheel, you let it run to the centre. That is not an
             // intervention.
-            self.rest_position = self.person;
+            self.rest_position = person;
         } else {
-            if self.rest_position * self.person < 0.0 {
+            if self.rest_position * person < 0.0 {
                 self.rest_position = 0.0; // beyond the centre only the part from the centre on counts
             }
             let limit = self.rest_position.abs().max(1.5 * threshold);
-            self.rest_position = (self.rest_position + (self.person - self.rest_position) * k).clamp(-limit, limit);
+            self.rest_position = (self.rest_position + (person - self.rest_position) * k).clamp(-limit, limit);
         }
-        let way = (self.person - self.rest_position).abs();
+        let way = (person - self.rest_position).abs();
 
-        // If nothing of what was sent arrives in the game, it looks like countersteering by exactly the
-        // same amount.
-        let sent = self.sent.back().copied().unwrap_or(0.0);
-        let deaf = |x: f64| x.abs() < 0.1 * sent.abs();
-        if sent.abs() > 0.4 * threshold && deaf(m.steering_input) && deaf(m.steering_effective) {
-            self.no_effect += dt;
-        } else {
-            self.no_effect = (self.no_effect - dt).max(0.0);
-        }
-        if self.no_effect > 0.4 {
+        if self.state == State::Steers && self.share >= 1.0 && self.unanswered(m, dt, threshold) {
             return Some(Reason::SteeringHasNoEffect);
         }
 
@@ -538,6 +556,20 @@ impl Assistant {
             self.steering_since = 0.0;
         }
         (self.steering_since > 0.05 || way > 2.0 * threshold).then_some(Reason::Steer)
+    }
+
+    /// Is the game ignoring the steering? Comparing with what was sent would be wrong: if the assistant
+    /// compensates a steering wheel beside the centre, the sum of both is zero although everything arrives. But
+    /// the sum has to follow what the truck should steer in total.
+    fn unanswered(&mut self, m: &Measurement, dt: f64, threshold: f64) -> bool {
+        let arrived = [m.steering_input, m.steering_effective, m.wheel_angle / self.learned.steer_ratio()];
+        let missing = |x: &f64| x * self.wanted.signum() < 0.4 * self.wanted.abs();
+        if self.wanted.abs() > 0.3 * threshold && arrived.iter().all(missing) {
+            self.no_effect += dt;
+        } else {
+            self.no_effect = (self.no_effect - 2.0 * dt).max(0.0);
+        }
+        self.no_effect > 0.8
     }
 
     fn limits(&self, m: &Measurement) -> Option<Reason> {
@@ -554,7 +586,7 @@ impl Assistant {
 
     fn look_up(&mut self, m: &Measurement, net: &RoadNet, rear: &Point, dt: f64, event: &mut Option<Event>) {
         match self.guard {
-            Some(Reason::SteeringHasNoEffect) => {
+            Some(Reason::SteeringHasNoEffect) if self.failed >= 3 => {
                 self.state = State::Off;
                 *event = Some(Event::SwitchedOff(Reason::SteeringHasNoEffect));
                 return;
@@ -568,33 +600,49 @@ impl Assistant {
         // After an intervention, first wait until the person has not done anything for a while
         let wait = match self.guard {
             None => 0.2,
-            Some(Reason::Junction | Reason::MapEnds) => 2.0,
-            Some(_) => 1.5,
+            Some(Reason::SteeringHasNoEffect) => 2.0,
+            Some(_) => 1.0,
         };
         self.search_pause -= dt;
-        if self.calm_since < wait || self.search_pause > 0.0 || self.share > 0.0 {
+        if let Some(p) = &mut self.probe {
+            p.1 += dt;
+        }
+        if self.calm_since < wait - 0.2 || self.search_pause > 0.0 || self.share > 0.0 {
             return;
         }
         self.search_pause = 0.2;
+        let probe = self.probe.take();
         let Some(mut route) = Route::begin(net, rear, m.heading) else { return };
         route.lengthen(net, rear, self.preview(m.speed));
         let l = route.position(rear);
         let skewed = norm(m.heading + self.slip - l.heading);
         let straight = skewed.abs() < 0.09;
+        // Two looks show whether the truck is moving towards the lane centre or away from it, for example while
+        // the person is changing lanes
+        self.probe = Some((l.left, 0.0));
+        let Some((before, since)) = probe.filter(|p| p.1 < 0.5 && (p.0 - l.left).abs() < 0.6) else { return };
+        let drift = (l.left - before) / since.max(0.05);
         // Do not take over while the truck is just leaving the lane: fading in would come too late
         let turns = m.yaw_rate - route.curvature(l.s) * m.speed;
-        let same = l.left + (skewed + 0.5 * turns) * m.speed;
+        let same = l.left + drift + 0.5 * turns * m.speed;
         let (now, same) = (l.left + self.config.offset, same + self.config.offset);
         let limit = if same * now > 0.0 && same.abs() > now.abs() + 0.1 { 0.6 } else { 0.85 };
-        let centred = now.abs() < 1.0 && same.abs() < limit;
-        if straight && centred && l.rest > self.rest_at_least(m.speed) * 1.6 {
+        let centred = now.abs() < 0.9 && same.abs() < limit;
+        // Shortly before a junction it is not worth it any more
+        let worth = route.end == RouteEnd::Pending || l.rest > m.speed * 4.0 + 10.0;
+        if straight && centred && worth && l.rest > self.rest_at_least(m.speed) * 1.6 {
             self.route = Some(route);
             self.state = State::Steers;
             self.guard = None;
             self.warned = None;
+            self.speed_warned = self.speed_warned.min(1.0);
             self.integral = 0.0;
             self.beside = 0.0;
             self.no_effect = 0.0;
+            self.load = [0.0; 2];
+            self.push = 0.0;
+            self.left = l.left;
+            self.probe = None;
             // What the person is holding right now, for example in a bend, counts as the starting position
             self.rest_position = self.person;
             self.steering = 0.0;
@@ -614,7 +662,7 @@ impl Assistant {
         let (steer_ratio, under) = (self.learned.steer_ratio(), self.learned.understeer());
 
         // The wheel angle only takes effect after a delay, so take the curvature a little further ahead
-        let k = route.curvature(l.s + v * 0.22 + wheelbase * 0.5);
+        let k = route.curvature(l.s + v * 0.25 + wheelbase * 0.25);
 
         // In bends the trailer runs on the inside, so the truck may move half as much to the outside
         let outside = if self.config.corner_compensation {
@@ -644,7 +692,8 @@ impl Assistant {
         let k_target = k_target.clamp(-k_max, k_max);
         let wheel_angle = (wheelbase * k_target).atan() * (1.0 + under * v * v);
         // Leave small movements to the person, but compensate a permanent offset of the steering wheel
-        let goal = (wheel_angle / steer_ratio - self.rest_position).clamp(-0.9, 0.9);
+        self.wanted = wheel_angle / steer_ratio;
+        let goal = (self.wanted - self.rest_position - self.push).clamp(-0.9, 0.9);
 
         // The soft return and the smoothed route make it gentle. The limit here only catches outliers; if
         // it were tighter, it would make the truck oscillate.
@@ -652,7 +701,6 @@ impl Assistant {
         let u = self.steering + (goal - self.steering).clamp(-speed_max, speed_max);
 
         // Warn before bends that are taken too fast, nothing here brakes
-        self.speed_warned -= dt;
         let sharp = route.strongest_curvature(l.s, l.s + v * 3.0) * v * v;
         let mut event = None;
         if sharp > 3.2 && self.speed_warned <= 0.0 {

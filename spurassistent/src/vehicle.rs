@@ -51,6 +51,7 @@ impl Truck {
         }
     }
     pub fn random(z: &mut Rng) -> Self {
+        let rear = z.between(0.004, 0.009);
         Truck {
             dims: Dims {
                 front_axle: 1.4,
@@ -58,12 +59,36 @@ impl Truck {
                 trailer: if z.next_ones() < 0.15 { 0.0 } else { z.between(6.0, 9.0) },
             },
             steer_ratio: z.between(0.45, 0.95),
-            slip_front: z.between(0.007, 0.016),
-            slip_rear: z.between(0.005, 0.009),
+            // Measured in the game: hardly any understeer, the wheels follow the input almost at once
+            slip_front: rear + z.between(0.0005, 0.007),
+            slip_rear: rear,
             delay: 1 + (z.next_ones() * 3.0) as usize,
-            lag: z.between(0.03, 0.18),
+            lag: z.between(0.02, 0.15),
             wind: z.between(-0.25, 0.25),
         }
+    }
+}
+
+/// Steering wheel with force feedback that nobody holds. Modelled on a recorded trip with a Logitech G923: in a
+/// bend the force turns the wheel against the steering of the assistant, at 55 km/h until only half of it is left.
+#[derive(Clone, Copy)]
+pub struct Wheel {
+    /// Strength of the force: deflection of the wheel per steering of the truck from 55 km/h on
+    pub force: f64,
+    /// Where the released wheel stands on a straight road
+    pub rest: f64,
+}
+
+impl Wheel {
+    pub const G923: Wheel = Wheel { force: 1.2, rest: 0.014 };
+
+    /// New position of the released wheel after one frame
+    pub fn turn(&self, hand: f64, steering: f64, speed: f64, dt: f64) -> f64 {
+        const FRICTION: f64 = 0.012;
+        let target = self.rest - self.force * (speed / 15.3).min(1.0) * steering;
+        let way = target - hand;
+        // A wheel that is already where the force wants it stays there
+        hand + way.signum() * (way.abs() - FRICTION).max(0.0) * (dt / 0.35).min(1.0)
     }
 }
 

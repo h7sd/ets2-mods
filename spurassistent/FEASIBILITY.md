@@ -29,6 +29,8 @@ the pages given.
   a fresh `controls.sii` contains `semantical.<name>?0`, the function is probably supported.
 - In the `controls.sii` of the profile, `steering` has exactly that: `… - semantical.steering?0`. So the value is **added**
   to the steering wheel. The person can steer against it at any time.
+- Confirmed by a trip recorded in the game on 15 December 2026: the truck steers in the right direction, and
+  `truck.input.steering` contains the steering wheel plus the share of the plugin.
 - Signs: in the steering input, right is positive, in the telemetry left is. The plugin converts that.
 
 ## The lane
@@ -63,5 +65,8 @@ explicit permission either.
 2. Put together and smooth the next 60 to 160 m of the lane.
 3. Calculate the steering in advance from the curvature and gently reduce the deviation from the centre. While driving it
    measures how strongly the truck reacts to steering and how far it slides to the outside in bends.
-4. Work out the share of the person from the steering input. If the person steers, it hands over.
+4. Work out the share of the person from the steering input. If the person steers, it hands over. A released steering
+   wheel with force feedback turns against the steering in bends, in the recording (Logitech G923, 55 to 60 km/h) by up to
+   56 % of it. Up to 70 % counts as force feedback and is compensated, unless it leads a truck that is
+   far off back to the lane centre.
 5. If the lane ends or a fork is not clear, it warns about three seconds before and then hands over.

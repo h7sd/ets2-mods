@@ -6,7 +6,7 @@ Mods for Euro Truck Simulator 2. The [ETS 2 Manager](https://github.com/h7sd/ets
 | Mod | What it does | Status |
 | --- | --- | --- |
 | [Navi-Blick](navi-blick) | One key moves the camera smoothly to the sat nav display and back. | 0.1.2, loads in the real game, camera not yet checked there |
-| [Spurassistent](spurassistent) | Lane assistant that keeps the truck in the middle of the lane. Not for TruckersMP. | 0.1.2, loads in the real game, steering not yet checked there |
+| [Spurassistent](spurassistent) | Lane assistant that keeps the truck in the middle of the lane. Not for TruckersMP. | 0.1.3, fixed with the help of a recorded trip, this version not yet driven in the real game |
 | [Realistic Start & Clutch Physics](realistic-start-physics) | Less torque at low revs, for a harder start. | 0.1.0-alpha, test version |
 | [RSP Anfahren](rsp-anfahren) | The clutch grips less while slipping. | 0.3, test version |
 | [CabPlay](https://github.com/Ku3rb1s/CabPlay) | Puts Spotify, radio and navigation on the display in the truck. | By Ku3rb1s. Only the link is here. |

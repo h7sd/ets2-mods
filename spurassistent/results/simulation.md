@@ -1,46 +1,46 @@
 # Simulation
 
-Map: 58530 road pieces, 19466 junctions, 338 road kinds, 282 sectors, 0 unreadable, 0 not assigned
+Map: 186701 road pieces, 69501 junctions, 374 road kinds, 1148 sectors, 0 unreadable, 0 not assigned
 
 | Route | Metres | km/h | Tightest radius | Centre typical | Centre 99 % | Centre largest | Trailer 99 % | Oscillation/min | End |
 |---|---|---|---|---|---|---|---|---|---|
-| Straight motorway 1 (ger hw 2 lanes one way tmpl) | 1500 | 85 | 33035 m | 0.01 m | 0.28 m | 0.28 m | 0.36 m | 6.3 | driven to the end |
-| Straight motorway 2 (ger hw 3 lanes one way tmpl) | 1500 | 85 | 5732 m | 0.01 m | 0.09 m | 0.10 m | 0.13 m | 1.9 | driven to the end |
-| Straight motorway 3 (ger hw 2 lanes one way tmpl) | 1500 | 85 | 33035 m | 0.01 m | 0.28 m | 0.28 m | 0.36 m | 6.3 | driven to the end |
-| Motorway bend 1 (ger hw 2 lanes 2m offset tmpl) | 1500 | 85 | 355 m | 0.02 m | 0.14 m | 0.18 m | 0.16 m | 12.3 | driven to the end |
-| Motorway bend 2 (ger hw 2 lanes 2m offset tmpl) | 1500 | 85 | 261 m | 0.03 m | 0.23 m | 0.25 m | 0.23 m | 6.6 | driven to the end |
-| Motorway bend 3 (ger hw 2 lanes one way tmpl) | 1500 | 85 | 290 m | 0.02 m | 0.31 m | 0.48 m | 0.40 m | 6.3 | driven to the end |
-| Winding country road 1 (ger road 1 tmpl) | 1500 | 70 | 140 m | 0.04 m | 0.33 m | 0.34 m | 0.46 m | 4.9 | driven to the end |
-| Winding country road 2 (blkw road 1 tmpl) | 1261 | 70 | 118 m | 0.05 m | 0.36 m | 0.38 m | 0.27 m | 7.9 | the lane ends on the map (warning 3.3 s before) |
-| Winding country road 3 (balt road 1 tmpl) | 961 | 70 | 96 m | 0.02 m | 0.16 m | 0.22 m | 0.15 m | 22.7 | the lane ends on the map (warning 3.3 s before) |
-| Narrow country road 1 (un 1-1) | 900 | 60 | 49 m | 0.01 m | 0.26 m | 0.29 m | 0.42 m | 10.4 | driven to the end |
-| Narrow country road 2 (un 1-1 narrow) | 608 | 60 | 31 m | 0.05 m | 0.59 m | 0.61 m | 0.79 m | 6.0 | the lane ends on the map (warning 3.2 s before) |
-| Narrow country road 3 (ger road 1 tmpl) | 900 | 60 | 47 m | 0.04 m | 0.42 m | 0.44 m | 0.23 m | 3.1 | driven to the end |
-| Hairpins 1 (ger road 1 tmpl) | 625 | 50 | 20 m | 0.10 m | 0.58 m | 0.58 m | 1.24 m | 8.7 | junction or fork ahead (warning 4.0 s before) |
-| Hairpins 2 (ger road 1 tmpl) | 700 | 50 | 22 m | 0.15 m | 0.58 m | 0.60 m | 1.11 m | 10.8 | driven to the end |
-| Hairpins 3 (ger road 1 tmpl) | 700 | 50 | 23 m | 0.05 m | 0.33 m | 0.37 m | 0.89 m | 11.3 | driven to the end |
-| Junction (hands over) 1 (fr road 1 tmpl) | 206 | 60 | 1907 m | 0.01 m | 0.06 m | 0.06 m | 0.07 m | 0.0 | junction or fork ahead (warning 3.4 s before) |
-| Junction (hands over) 2 (ger road 1 tmpl) | 318 | 60 | 88 m | 0.05 m | 0.19 m | 0.19 m | 0.18 m | 9.1 | junction or fork ahead (warning 3.8 s before) |
-| Junction (hands over) 3 (ger road 1 tmpl) | 245 | 60 | 63 m | 0.17 m | 0.33 m | 0.34 m | 0.35 m | 12.8 | junction or fork ahead (warning 3.2 s before) |
+| Straight motorway 1 (ger hw 2 lanes one way tmpl) | 1500 | 85 | 33035 m | 0.01 m | 0.40 m | 0.44 m | 0.28 m | 7.8 | driven to the end |
+| Straight motorway 2 (ger hw 2 lanes one way tmpl) | 1500 | 85 | 33035 m | 0.01 m | 0.40 m | 0.44 m | 0.28 m | 7.8 | driven to the end |
+| Straight motorway 3 (ibe hw 3 lanes one way tmpl) | 1500 | 85 | 19076 m | 0.01 m | 0.15 m | 0.15 m | 0.14 m | 2.8 | driven to the end |
+| Motorway bend 1 (ibe hw 2 lanes one way tmpl) | 1500 | 85 | 389 m | 0.03 m | 0.26 m | 0.30 m | 0.21 m | 14.9 | driven to the end |
+| Motorway bend 2 (balt hw 4 lanes one way tmpl) | 1500 | 85 | 428 m | 0.04 m | 0.22 m | 0.25 m | 0.21 m | 24.5 | driven to the end |
+| Motorway bend 3 (ibe hw 3 lanes one way tmpl) | 1143 | 85 | 327 m | 0.04 m | 0.55 m | 0.57 m | 0.55 m | 9.9 | you are braking (warning 0.0 s before) |
+| Winding country road 1 (un 1-1) | 1205 | 70 | 103 m | 0.02 m | 0.30 m | 0.31 m | 0.21 m | 15.7 | junction or fork ahead (warning 3.4 s before) |
+| Winding country road 2 (un 1-1) | 1500 | 70 | 130 m | 0.01 m | 0.43 m | 0.47 m | 0.29 m | 3.9 | driven to the end |
+| Winding country road 3 (un 1-1) | 1500 | 70 | 119 m | 0.03 m | 0.39 m | 0.42 m | 0.24 m | 12.7 | driven to the end |
+| Narrow country road 1 (it road 1 tmpl) | 900 | 60 | 40 m | 0.05 m | 0.39 m | 0.50 m | 0.43 m | 9.0 | driven to the end |
+| Narrow country road 2 (fr road 1 tmpl) | 900 | 60 | 41 m | 0.14 m | 0.40 m | 0.41 m | 0.38 m | 9.9 | driven to the end |
+| Narrow country road 3 (un 1-1) | 900 | 60 | 42 m | 0.04 m | 0.52 m | 0.54 m | 0.42 m | 8.0 | driven to the end |
+| Hairpins 1 (fr road 1 tmpl) | 456 | 50 | 19 m | 0.05 m | 0.76 m | 0.79 m | 1.16 m | 6.1 | the lane ends on the map (warning 3.2 s before) |
+| Hairpins 2 (un 1-1) | 700 | 50 | 17 m | 0.04 m | 0.87 m | 0.90 m | 1.28 m | 10.1 | driven to the end |
+| Hairpins 3 (fr road 1 tmpl) | 700 | 50 | 16 m | 0.09 m | 0.76 m | 0.83 m | 1.38 m | 10.4 | driven to the end |
+| Junction (hands over) 1 (un 1-1) | 140 | 60 | 66 m | 0.13 m | 0.35 m | 0.35 m | 0.23 m | 17.9 | junction or fork ahead (warning 3.9 s before) |
+| Junction (hands over) 2 (un 1-1) | 256 | 60 | 2037 m | 0.03 m | 0.15 m | 0.16 m | 0.17 m | 0.0 | junction or fork ahead (warning 3.4 s before) |
+| Junction (hands over) 3 (ibe road 1 tmpl) | 137 | 60 | 80 m | 0.12 m | 0.64 m | 0.64 m | 0.33 m | 18.1 | junction or fork ahead (warning 3.1 s before) |
 
 ## Random trips
 
-**Motorway:** 500 trips, 971 km. Deviation of the tractor unit from the lane centre: typical 0.03 m, 95 % below 0.17 m, 99 % below 0.28 m, 99.9 % below 0.46 m, largest 0.72 m. Trailer: 99 % below 0.29 m. Trips with more than 1 m of deviation: 0. Lateral jerk 99 %: 2.4 m/s³. Steering changes per minute typical 8.7, 95 % below 17.1.
+**Motorway:** 500 trips, 974 km. Deviation of the tractor unit from the lane centre: typical 0.03 m, 95 % below 0.17 m, 99 % below 0.29 m, 99.9 % below 0.47 m, largest 0.87 m. Trailer: 99 % below 0.28 m. Trips with more than 1 m of deviation: 0. Lateral jerk 99 %: 2.5 m/s³. Steering changes per minute typical 9.7, 95 % below 17.2.
 
-- 35 × junction or fork ahead
-- 309 × route completed
-- 94 × the lane ends on the map
-- 62 × you are braking
-- largest deviations: 0.72 m ger hw 2 lanes one way tmpl at 4900/18353; 0.70 m ger hw 2 lanes one way tmpl at 13970/22204; 0.70 m it hw 3 lanes one way tmpl at -6990/28203; 0.65 m it hw 2 lanes one way tmpl at -7929/33514; 0.65 m ger hw 2 lanes one way tmpl at -1455/-19955; 0.64 m it hw 3 lanes one way tmpl at -1257/30364
+- 42 × junction or fork ahead
+- 323 × route completed
+- 85 × the lane ends on the map
+- 50 × you are braking
+- largest deviations: 0.87 m ibe hw 2 lanes one way tmpl at -69296/65812; 0.83 m fr hw 3 lanes one way tmpl at -11581/11548; 0.67 m balt hw 3 lanes one way tmpl at 36398/-30492; 0.65 m ger hw 2 lanes one way tmpl at 14172/13489; 0.62 m ibe hw 3 lanes 2m offset tmpl at -55480/55760; 0.62 m ger hw 2 lanes one way tmpl at 12126/-8755
 
-**Country road:** 500 trips, 369 km. Deviation of the tractor unit from the lane centre: typical 0.04 m, 95 % below 0.30 m, 99 % below 0.52 m, 99.9 % below 0.85 m, largest 1.38 m. Trailer: 99 % below 1.10 m. Trips with more than 1 m of deviation: 4. Lateral jerk 99 %: 2.0 m/s³. Steering changes per minute typical 6.3, 95 % below 14.9.
+**Country road:** 500 trips, 384 km. Deviation of the tractor unit from the lane centre: typical 0.04 m, 95 % below 0.34 m, 99 % below 0.52 m, 99.9 % below 0.77 m, largest 1.95 m. Trailer: 99 % below 0.81 m. Trips with more than 1 m of deviation: 6. Lateral jerk 99 %: 2.1 m/s³. Steering changes per minute typical 7.5, 95 % below 15.3.
 
-- 177 × junction or fork ahead
-- 58 × route completed
-- 226 × the lane ends on the map
-- 1 × too far from the lane centre
-- 38 × you are braking
-- largest deviations: 1.38 m ger road 1 tmpl at -5102/-14835; 1.31 m it road 1 tmpl at -14776/26363; 1.27 m ger road 1 tmpl at 8056/19252; 1.16 m ger road 1 tmpl at -8413/22507; 0.98 m ger road 1 tmpl at -11769/-6762; 0.98 m ger road 1 tmpl at -11815/-6733
+- 227 × junction or fork ahead
+- 54 × route completed
+- 184 × the lane ends on the map
+- 3 × too far from the lane centre
+- 32 × you are braking
+- largest deviations: 1.95 m un 1-1 at 50379/-65175; 1.76 m un 1-1 at 13841/-87272; 1.28 m ibe road 1 tmpl at -79809/62538; 1.08 m blkw road 1 narrow tmpl at 40747/70049; 1.05 m ger road 1 tmpl at 2891/12997; 1.00 m un 1-1 at 25803/-48799
 
 ## Disturbances
 
@@ -48,14 +48,13 @@ Map: 58530 road pieces, 19466 junctions, 338 road kinds, 282 sectors, 0 unreadab
 
 | Case | km | Centre 99 % | Centre largest | Steering changes/min | End |
 |---|---|---|---|---|---|
-| 30 frames per second | 231 | 0.46 m | 1.28 m | 10.3 | 46 × junction or fork ahead, 79 × route completed, 51 × the lane ends on the map, 24 × you are braking |
-| 144 frames per second | 233 | 0.42 m | 1.10 m | 8.8 | 52 × junction or fork ahead, 86 × route completed, 45 × the lane ends on the map, 17 × you are braking |
-| Input only at every 2nd physics step | 246 | 0.46 m | 1.23 m | 10.0 | 42 × junction or fork ahead, 94 × route completed, 53 × the lane ends on the map, 11 × you are braking |
-| Input only at every 4th physics step | 242 | 0.43 m | 1.04 m | 9.5 | 48 × junction or fork ahead, 87 × route completed, 54 × the lane ends on the map, 11 × you are braking |
-| Soft setting (0.7) | 240 | 0.43 m | 1.16 m | 8.8 | 47 × junction or fork ahead, 89 × route completed, 53 × the lane ends on the map, 11 × you are braking |
-| Stiff setting (1.3) | 224 | 0.47 m | 1.44 m | 10.2 | 45 × junction or fork ahead, 81 × route completed, 53 × the lane ends on the map, 21 × you are braking |
-| Steering wheel turns 30 % along | 249 | 0.40 m | 1.23 m | 11.5 | 39 × junction or fork ahead, 102 × route completed, 43 × the lane ends on the map, 16 × you are braking |
-| Steering wheel turns 30 % against | 241 | 0.60 m | 1.24 m | 8.5 | 40 × junction or fork ahead, 84 × route completed, 54 × the lane ends on the map, 22 × you are braking |
-| Steering wheel turns along fully | 212 | 0.47 m | 1.02 m | 13.0 | 44 × junction or fork ahead, 68 × route completed, 44 × the lane ends on the map, 16 × you are braking, 28 × you are steering |
-| Game does not report the share | 148 | 0.53 m | 1.29 m | 8.3 | 25 × junction or fork ahead, 59 × route completed, 28 × the lane ends on the map, 10 × you are braking, 78 × you are steering |
-| Game ignores the steering | 6 | 0.21 m | 0.28 m | 0.0 | 2 × junction or fork ahead, 119 × the game does not accept the steering, 3 × the lane ends on the map, 1 × you are braking, 75 × you are steering |
+| 30 frames per second | 246 | 0.59 m | 2.11 m | 11.0 | 49 × junction or fork ahead, 95 × route completed, 41 × the lane ends on the map, 2 × too far from the lane centre, 13 × you are braking |
+| 144 frames per second | 252 | 0.38 m | 0.97 m | 10.2 | 48 × junction or fork ahead, 90 × route completed, 50 × the lane ends on the map, 12 × you are braking |
+| Input only at every 2nd physics step | 232 | 0.47 m | 1.28 m | 10.9 | 43 × junction or fork ahead, 85 × route completed, 54 × the lane ends on the map, 1 × too far from the lane centre, 17 × you are braking |
+| Input only at every 4th physics step | 237 | 0.46 m | 0.87 m | 10.5 | 46 × junction or fork ahead, 77 × route completed, 59 × the lane ends on the map, 18 × you are braking |
+| Soft setting (0.7) | 252 | 0.50 m | 1.29 m | 9.9 | 52 × junction or fork ahead, 94 × route completed, 41 × the lane ends on the map, 13 × you are braking |
+| Stiff setting (1.3) | 252 | 0.44 m | 1.14 m | 10.2 | 43 × junction or fork ahead, 93 × route completed, 46 × the lane ends on the map, 18 × you are braking |
+| Steering wheel turns 30 % along | 233 | 0.44 m | 1.09 m | 11.0 | 42 × junction or fork ahead, 77 × route completed, 53 × the lane ends on the map, 28 × you are braking |
+| Steering wheel turns 30 % against | 257 | 0.44 m | 1.31 m | 9.9 | 45 × junction or fork ahead, 94 × route completed, 46 × the lane ends on the map, 15 × you are braking |
+| Steering wheel turns along fully | 236 | 0.45 m | 1.20 m | 13.5 | 42 × junction or fork ahead, 83 × route completed, 41 × the lane ends on the map, 13 × you are braking, 21 × you are steering |
+| Game ignores the steering | 9 | 0.84 m | 1.05 m | 0.0 | 147 × the game does not accept the steering, 5 × you are braking, 48 × you are steering |

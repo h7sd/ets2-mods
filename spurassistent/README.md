@@ -3,8 +3,10 @@
 Keeps your truck in the middle of the lane, in bends too. It knows the lanes from the map files of the game.
 "Spurassistent" is German for lane assistant.
 
-**Careful: the steering has not been checked in the game itself yet**, only in a simulation on the real roads of the map.
-Do the first trip alone, on an empty motorway and with your hands on the steering wheel.
+**Careful:** version 0.1.2 was recorded on one short trip in the game. It steered in the right direction, but often handed
+over or switched off without a reason. Version 0.1.3 fixes that and has been checked against this recording and in the
+simulation, **but not in the game itself yet**. Do the first trip alone, on an empty motorway and with your hands on the
+steering wheel.
 
 ## Installing
 
@@ -38,8 +40,10 @@ harm.
   it. You can set another key or a button on the steering wheel in `spurassistent.ini`.
 - It takes over from 20 km/h as soon as you are driving roughly in the middle of the lane. You then hear a short sound. Only
   after that let go of the steering wheel slowly.
-- If you steer, indicate or brake, it hands over. Its steering is completely gone after about half a second. After about 1.5
-  seconds of calm it takes over again by itself.
+- If you steer, indicate or brake, it hands over. Its steering is completely gone after about half a second. After about a
+  second of calm it takes over again by itself.
+- A released steering wheel may stand a little beside the centre and turn against the bend because of its force feedback.
+  The assistant compensates that.
 - Before junctions and unclear forks it warns about three seconds ahead and then hands over.
 - Throttle, brake and changing lanes stay with you. It only tells you if you are too fast for the next bend.
 
@@ -51,42 +55,44 @@ steer yourself at once. Otherwise the truck was at the line after about 2 second
 - It does not see other vehicles and never brakes.
 - It does not know random road works, accidents and detours. Steer yourself there.
 - It does not read map mods such as ProMods. Do not use it on such roads.
-- In very tight hairpins it can drift more than 1 m from the middle, the trailer even further. You should steer hairpins
-  with a radius of about 10 m and less yourself, for example on access roads.
+- In very tight bends it can drift more than 1 m from the middle, the trailer even further. If you are too fast there, it
+  warns, and hands over with a sound if it does not make the bend. You should steer hairpins with a radius of about 10 m
+  and less yourself, for example on access roads.
 - **TruckersMP:** the rules forbid tools that change the gameplay, with bans from six months. Do not use it there, or ask
   the support first. It is safest to take both files out before, or to switch the plugin off in the manager.
 
 ## Test results
 
-Simulated with 1000 random trips on the real roads of the game, with different trucks, crosswind and a crooked start. The
+Simulated with 1000 random trips on the real roads of the game, with different trucks, crosswind, a crooked start and a
+released steering wheel that behaves like in the recorded trip. The
 first six seconds after the crooked start do not count. For comparison: there is about 1 m of room until the wheels touch
 the line.
 
-| Distance from the lane centre | Motorway (971 km) | Country road (369 km) |
+| Distance from the lane centre | Motorway (974 km) | Country road (384 km) |
 |---|---|---|
 | typical | 3 cm | 4 cm |
-| 99 % of the time below | 28 cm | 52 cm |
-| largest value | 72 cm | 1.38 m |
+| 99 % of the time below | 29 cm | 52 cm |
+| largest value | 87 cm | 1.95 m |
 
-On the motorway it stayed in the lane on every trip. On country roads it was more than 1 m off in 4 of 500 trips, and one
-trip ended because it was too far from the middle. The trailer was below 29 cm on the motorway and below 1.10 m on country
+On the motorway it stayed in the lane on every trip. On country roads it was more than 1 m off in 6 of 500 trips, and three
+trips ended because it was too far from the middle. The trailer was below 28 cm on the motorway and below 81 cm on country
 roads for 99 % of the time.
 
-An earlier run with version 0.1.1 on a larger map (1004 km and 401 km) gave similar values: at most 80 cm on the motorway
-and 1.66 m on country roads.
+In none of the 1000 trips did it take the released steering wheel for a person or switch off by mistake. With the same
+steering wheel, version 0.1.2 did one or the other in 195 of 400 trips.
 
 In addition, a test run loads the finished DLL the way the game does and checks registering, steering, indicating, braking,
-steering against it, keys and pause. All passed. The single values are in [simulation.md](results/simulation.md) and
+steering against it, a released steering wheel with force feedback, keys and pause. All passed. The single values are in [simulation.md](results/simulation.md) and
 [test_run.txt](results/test_run.txt).
 
-The real game (1.62.4.2) has loaded version 0.1.0 without errors.
+The real game (1.62.3.3 and 1.62.4.2) has loaded version 0.1.2 without errors.
 
 ## Not checked in the game yet
 
-- whether direction and strength of the steering are right. It measures the strength itself while driving.
-- whether the force feedback turns the released steering wheel along and it takes that for your intervention. In that case
-  set `takeover` to 2 in `spurassistent.ini`.
-- the button on the steering wheel, the sounds and reading the key
+- version 0.1.3 itself
+- steering wheels other than a Logitech G923. If it takes yours for your intervention, set `takeover` to 2 in
+  `spurassistent.ini`.
+- the button on the steering wheel
 - how it behaves in a convoy
 
 If the truck pulls in the wrong direction when you switch it on for the first time: steer against it, press F8 and open an
@@ -110,6 +116,13 @@ uses the package [miniz_oxide](https://crates.io/crates/miniz_oxide) and a reimp
 
 ## Changes
 
+- **0.1.3:** fixes found with a recorded trip in the game:
+  - It switched off by mistake with "the game does not accept the steering" when the released steering wheel stood a little
+    beside the centre.
+  - In bends it took the force feedback of the steering wheel for your intervention and handed over in the middle of the bend.
+  - It took over while the truck was far beside the lane centre or just leaving the lane, and shortly before junctions.
+  - It turned into tight bends too early and cut them.
+  - The warning "too fast for the next bend" was sometimes missing.
 - **0.1.2:** all texts in English, English names in the settings file. The recording is now called
   `spurassistent_trip.csv`. The driving has not changed.
 - **0.1.1:** Ctrl+F8 with Ctrl released first switched the assistant by mistake. The same happened if F8 was still held
